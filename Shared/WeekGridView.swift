@@ -54,23 +54,37 @@ struct WeekGridView: View {
                     }
                 }
 
-                // 考试（画在课程上面）
+                // 考试（画在课程上面）：按实际起止时间在格子里所占的比例来定位
                 ForEach(Array(days.enumerated()), id: \.offset) { col, day in
                     ForEach(timetable.exams(on: day)) { ex in
-                        if let span = timetable.periodSpan(of: ex) {
-                            let s = max(span.lowerBound, periodRange.lowerBound)
-                            let e = min(span.upperBound, periodRange.upperBound)
-                            if s <= e {
-                                ExamBlock(exam: ex, compact: rowH < 40, accented: renderingMode == .accented)
-                                    .frame(width: colW - 6, height: CGFloat(e - s + 1) * rowH - 6)
-                                    .offset(x: labelW + CGFloat(col) * colW + 3,
-                                            y: headerH + CGFloat(s - periodRange.lowerBound) * rowH + 3)
-                            }
+                        let r0 = rowPosition(ex.start.minutesOfDay)
+                        let r1 = rowPosition(ex.end.minutesOfDay)
+                        if r1 - r0 > 0.01 {
+                            let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
+                            ExamBlock(exam: ex, compact: h < 70, accented: renderingMode == .accented)
+                                .frame(width: colW - 6, height: h)
+                                .offset(x: labelW + CGFloat(col) * colW + 3,
+                                        y: headerH + CGFloat(r0) * rowH + 1)
                         }
                     }
                 }
             }
         }
+    }
+
+    /// 把一天里的某个时刻换算成「第几行」（可以是小数）。
+    /// 在某节课里面就按这一节的进度插值；落在课间就贴到下一节的上沿。
+    private func rowPosition(_ minute: Int) -> Double {
+        let ps = periodRange.compactMap { timetable.period($0) }.sorted { $0.index < $1.index }
+        for p in ps {
+            let row = Double(p.index - periodRange.lowerBound)
+            if minute < p.startMinutes { return row }
+            if minute <= p.endMinutes {
+                let len = Double(max(p.endMinutes - p.startMinutes, 1))
+                return row + Double(minute - p.startMinutes) / len
+            }
+        }
+        return Double(periodRange.count)
     }
 
     @ViewBuilder
