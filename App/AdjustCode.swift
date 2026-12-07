@@ -16,6 +16,8 @@ import SwiftUI
 /// - removeCourse 永久删课 {name, weekday?, start?}
 /// - addExam  加考试    {name, date, time:"14:00-16:00", location?}
 /// - removeExam 删考试  {name}
+/// - addEvent 加按时间的安排 {name, date, time:"09:00-12:00", location?, teacher?}
+/// - removeEvent 删安排 {name, date?}
 /// - clear    清除临时调课 {date?}                        date 省略 = 全部清除
 /// - semester 设置周次  {week}                            今天是第几周
 struct AdjustOp: Codable, Hashable {
@@ -115,6 +117,8 @@ enum AdjustCode {
         case "removeCourse": return "删除课程：\(n)" + (o.weekday.map { " \(weekdayNames[min(max($0, 1), 7)])" } ?? "")
         case "addExam": return "加考试：\(n) \(wd(o.date)) \(o.time ?? "")" + (o.location.map { " @\($0)" } ?? "")
         case "removeExam": return "删考试：\(n)"
+        case "addEvent": return "加安排：\(wd(o.date)) \(o.time ?? "") \(n)" + (o.location.map { " @\($0)" } ?? "")
+        case "removeEvent": return "删安排：\(n)" + (o.date.map { " \(wd($0))" } ?? "")
         case "clear": return o.date == nil ? "清除全部临时调课" : "清除 \(wd(o.date)) 的临时调课"
         case "semester": return "设置：今天是第 \(o.week ?? 1) 周"
         default: return "（不认识的操作：\(o.op)）"
@@ -187,6 +191,16 @@ enum AdjustCode {
                     ex.append(Exam(name: name, start: s, end: e, location: o.location ?? ""))
                     t.exams = ex
                 }
+            case "addEvent":
+                if let d = o.date, let r = Importer.parseExamTime(d + "(" + (o.time ?? "09:00-10:00") + ")") {
+                    var ev = t.events ?? []
+                    ev.removeAll { $0.name == name && $0.start == r.0 }
+                    ev.append(Exam(name: name, start: r.0, end: r.1, location: o.location ?? "",
+                                   teacher: o.teacher ?? "", kind: "安排"))
+                    t.events = ev
+                }
+            case "removeEvent":
+                t.events?.removeAll { $0.name == name && (o.date == nil || Adjustment.key($0.start) == o.date) }
             case "removeExam":
                 t.exams?.removeAll { $0.name == name }
             case "clear":
@@ -248,6 +262,40 @@ struct AdjustmentList: View {
     @EnvironmentObject var model: TimetableModel
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            adjustments
+            events
+        }
+    }
+
+    @ViewBuilder private var events: some View {
+        let upcoming = model.timetable.eventList.filter { $0.end > Date() }
+        if !upcoming.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("其他安排（长按可删除）").font(.headline)
+                ForEach(upcoming) { e in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.name).font(.subheadline.bold())
+                        Text(e.start.formatted(.dateTime.month().day().weekday()) + "  " + e.timeText
+                             + (e.location.isEmpty ? "" : " @" + e.location))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .glassCard(cornerRadius: 16)
+                    .contextMenu {
+                        Button("删除", role: .destructive) { model.timetable.events?.removeAll { $0.id == e.id } }
+                        Button("删除同名的全部安排", role: .destructive) {
+                            let base = e.name.components(separatedBy: " ").first ?? e.name
+                            model.timetable.events?.removeAll { $0.name.hasPrefix(base) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var adjustments: some View {
         let list = (model.timetable.adjustments ?? []).sorted { ($0.date, $0.kind.rawValue) < ($1.date, $1.kind.rawValue) }
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 8) {

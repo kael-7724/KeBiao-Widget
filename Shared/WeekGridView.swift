@@ -33,7 +33,7 @@ struct WeekGridView: View {
         for wd in [6, 7] {
             let day = cal.date(byAdding: .day, value: wd - 1, to: monday)!
             if !timetable.courses(on: day).isEmpty { return true }
-            if !timetable.exams(on: day).isEmpty { return true }
+            if !timetable.exams(on: day).isEmpty || !timetable.events(on: day).isEmpty { return true }
         }
         return false
     }
@@ -95,6 +95,23 @@ struct WeekGridView: View {
                                 .frame(width: colW - gap * 2, height: CGFloat(e - s + 1) * rowH - gap * 2)
                                 .offset(x: labelW + CGFloat(col) * colW + gap,
                                         y: headerH + CGFloat(s - periodRange.lowerBound) * rowH + gap)
+                        }
+                    }
+                }
+
+                // 其他按时间的安排（考研班等）：和考试一样按时间比例定位
+                ForEach(Array(days.enumerated()), id: \.offset) { col, day in
+                    ForEach(timetable.events(on: day)) { ev in
+                        let r0 = rowPosition(ev.start.minutesOfDay)
+                        let r1 = rowPosition(ev.end.minutesOfDay)
+                        if r1 - r0 > 0.01 {
+                            let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
+                            EventBlock(event: ev, compact: h < 70, tiny: h < 45,
+                                       state: ev.end <= now ? .past : (ev.start <= now ? .ongoing : .upcoming),
+                                       accented: renderingMode == .accented, radius: radius)
+                                .frame(width: colW - gap * 2, height: h)
+                                .offset(x: labelW + CGFloat(col) * colW + gap,
+                                        y: headerH + CGFloat(r0) * rowH + 1)
                         }
                     }
                 }
@@ -329,6 +346,49 @@ struct ExamBlock: View {
             .padding(.vertical, tiny ? 3 : 5)
         }
         .opacity(past ? 0.4 : 1)
+    }
+}
+
+/// 按具体时间的安排：样式和课程一样（实心），多一行时间
+struct EventBlock: View {
+    let event: Exam
+    var compact: Bool = false
+    var tiny: Bool = false
+    var state: CourseBlock.State = .upcoming
+    var accented: Bool = false
+    var radius: CGFloat = 10
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let ongoing = state == .ongoing && !accented
+        let fg: Color = ongoing ? .black : .white
+        ZStack(alignment: .topLeading) {
+            if accented {
+                shape.fill(Color.white.opacity(state == .ongoing ? 0.4 : 0.18)).widgetAccentable()
+            } else {
+                shape.fill(ongoing ? Color.white : Color.white.opacity(0.13))
+                shape.strokeBorder(Color.white.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
+            }
+            VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
+                Text(event.name)
+                    .font(.system(size: tiny ? 9 : (compact ? 10 : 11.5), weight: .semibold))
+                    .lineLimit(tiny ? 2 : 3)
+                Text(event.timeText)
+                    .font(.system(size: tiny ? 8 : (compact ? 8.5 : 9.5), weight: .medium).monospacedDigit())
+                    .foregroundStyle(fg.opacity(0.6))
+                if !tiny && !event.location.isEmpty {
+                    Text(event.location)
+                        .font(.system(size: compact ? 8.5 : 9.5, weight: .medium))
+                        .foregroundStyle(fg.opacity(0.6))
+                        .lineLimit(2)
+                }
+            }
+            .foregroundStyle(fg)
+            .minimumScaleFactor(tiny ? 0.5 : 0.6)
+            .padding(.horizontal, tiny ? 4 : 5)
+            .padding(.vertical, tiny ? 3 : 5)
+        }
+        .opacity(state == .past ? 0.4 : 1)
     }
 }
 

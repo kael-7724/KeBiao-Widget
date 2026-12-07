@@ -24,6 +24,12 @@ struct Render {
             Adjustment(kind: .cancel, date: "2026-12-10", name: "体育", startPeriod: 7),
             Adjustment(kind: .add, date: "2026-12-10", name: "体育", startPeriod: 9, endPeriod: 10, location: "主校区 C302"),
         ]
+        let s1 = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 9, minute: 0))!
+        let s2 = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 13, minute: 30))!
+        t.events = [
+            Exam(name: "读书会 2/5", start: s1, end: s1.addingTimeInterval(3 * 3600), location: "图书馆"),
+            Exam(name: "读书会 3/5", start: s2, end: s2.addingTimeInterval(3 * 3600), location: "图书馆"),
+        ]
         t.semesterStart = cal.date(from: DateComponents(year: 2026, month: 9, day: 7))
 
         func save(_ v: some View, _ w: CGFloat, _ h: CGFloat, _ name: String) {

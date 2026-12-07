@@ -98,6 +98,13 @@ struct Timetable: Codable {
 
     var examList: [Exam] { (exams ?? []).sorted { $0.start < $1.start } }
 
+    /// 按具体时间安排的其他课 / 活动（比如周末的考研班），格式和考试一样
+    var events: [Exam]? = nil
+    var eventList: [Exam] { (events ?? []).sorted { $0.start < $1.start } }
+    func events(on day: Date) -> [Exam] {
+        eventList.filter { Calendar.current.isDate($0.start, inSameDayAs: day) }
+    }
+
     func exams(on day: Date) -> [Exam] {
         let cal = Calendar.current
         return examList.filter { cal.isDate($0.start, inSameDayAs: day) }
