@@ -62,6 +62,8 @@ struct Timetable: Codable {
     var totalWeeks: Int = 20
     var periods: [PeriodTime]
     var courses: [Course]
+    /// 课程色块用柔和彩色（nil / false = 黑白）
+    var colorful: Bool? = nil
     /// 考试（旧版本保存的数据里没有这个字段，所以是可选的）
     var exams: [Exam]? = nil
 

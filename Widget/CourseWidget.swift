@@ -139,38 +139,112 @@ struct TodayWidgetView: View {
     @Environment(\.widgetFamily) var family
     let entry: CourseEntry
 
+    private let cal = Calendar.current
+
+    private func at(_ minutes: Int) -> Date {
+        cal.date(byAdding: .minute, value: minutes, to: cal.startOfDay(for: entry.date)) ?? entry.date
+    }
+
     var body: some View {
         let t = entry.timetable
         let week = t.weekNumber(for: entry.date)
         let all = t.courses(weekday: entry.date.isoWeekday, week: week)
         let nowM = entry.date.minutesOfDay
         let remaining = all.filter { (t.period($0.endPeriod)?.endMinutes ?? 0) > nowM }
-        let shown = family == .systemSmall ? Array(remaining.prefix(1)) : Array(remaining.prefix(3))
 
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(headerText(week: week))
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text(all.isEmpty ? "今天没课" : "剩 \(remaining.count) 节")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-            if shown.isEmpty {
-                Spacer()
-                Text(all.isEmpty ? "好好休息 🌙" : "今天的课都上完啦")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .frame(maxWidth: .infinity)
-                Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+            Text(headerText(week: week))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.45))
+                .padding(.bottom, 8)
+
+            if let first = remaining.first {
+                if family == .systemSmall {
+                    hero(first, t: t, nowM: nowM)
+                } else {
+                    HStack(alignment: .top, spacing: 14) {
+                        hero(first, t: t, nowM: nowM)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if remaining.count > 1 {
+                            Rectangle().fill(Color.white.opacity(0.12)).frame(width: 0.6)
+                            later(Array(remaining.dropFirst().prefix(3)), t: t)
+                                .frame(width: 120, alignment: .leading)
+                        }
+                    }
+                }
             } else {
-                ForEach(shown) { c in row(c, t: t, nowM: nowM) }
                 Spacer(minLength: 0)
+                Text(all.isEmpty ? "今天没课" : "今天的课上完了")
+                    .font(.system(size: 18, weight: .bold))
+                Text(all.isEmpty ? "好好休息" : "共 \(all.count) 节，辛苦了")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .containerBackground(for: .widget) { CardBackground() }
+    }
+
+    /// 主角：正在上 / 下一节
+    @ViewBuilder
+    private func hero(_ c: Course, t: Timetable, nowM: Int) -> some View {
+        let sM = t.period(c.startPeriod)?.startMinutes ?? 0
+        let eM = t.period(c.endPeriod)?.endMinutes ?? 0
+        let ongoing = sM <= nowM
+        let start = at(sM), end = at(eM)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(ongoing ? "正在上课" : "下一节 · 第\(c.startPeriod)–\(c.endPeriod)节")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+            Text(c.name)
+                .font(.system(size: family == .systemSmall ? 18 : 20, weight: .bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .widgetAccentable()
+            Text(c.location.split(separator: " ").last.map(String.init) ?? c.location)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if ongoing, end > start {
+                ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                    .progressViewStyle(.linear)
+                    .tint(.white)
+                HStack(spacing: 0) {
+                    Text("还剩 ")
+                    Text(end, style: .relative)
+                }
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.6))
+            } else {
+                HStack(spacing: 0) {
+                    Text((t.period(c.startPeriod)?.start ?? "") + " 上课 · ")
+                    Text(start, style: .relative)
+                    Text("后")
+                }
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
         }
-        .padding(family == .systemSmall ? 12 : 14)
-        .containerBackground(for: .widget) { CardBackground() }
+    }
+
+    private func later(_ list: [Course], t: Timetable) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("之后").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+            ForEach(list) { c in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(t.period(c.startPeriod)?.start ?? "")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+        }
     }
 
     private func headerText(week: Int?) -> String {
@@ -180,34 +254,6 @@ struct TodayWidgetView: View {
         let s = f.string(from: entry.date)
         if let week, week > 0 { return s + " · 第\(week)周" }
         return s
-    }
-
-    private func row(_ c: Course, t: Timetable, nowM: Int) -> some View {
-        let start = t.period(c.startPeriod)?.start ?? ""
-        let end = t.period(c.endPeriod)?.end ?? ""
-        let ongoing = (t.period(c.startPeriod)?.startMinutes ?? 0) <= nowM
-        return HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 2).fill(Color(hex: c.colorHex)).frame(width: 4)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(c.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
-                    if ongoing {
-                        Text("上课中").font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color(hex: c.colorHex), in: Capsule())
-                    }
-                }
-                Text("\(start)–\(end) · \(c.startPeriod)-\(c.endPeriod)节")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.7))
-                Text("@\(c.location)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.white)
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -259,7 +305,7 @@ struct ExamWidgetView: View {
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(d <= 0 ? "今天" : "\(d)")
-                    .font(.system(size: d <= 0 ? 30 : 44, weight: .heavy).monospacedDigit())
+                    .font(.system(size: d <= 0 ? 30 : 46, weight: .bold, design: .rounded).monospacedDigit())
                     .widgetAccentable()
                 if d > 0 { Text("天").font(.system(size: 14, weight: .bold)) }
             }

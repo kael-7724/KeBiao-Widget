@@ -49,7 +49,7 @@ struct ContentView: View {
                 VStack(spacing: 16) {
                     weekBar
                     WeekGridView(timetable: model.timetable, date: shownDate,
-                                 periodRange: 1...model.maxPeriod, glassBlocks: true)
+                                 periodRange: 1...model.maxPeriod, glassBlocks: true, showTeacher: true)
                         .frame(height: CGFloat(model.maxPeriod) * 64 + 44)
                         .padding(.vertical, 10)
                         .padding(.horizontal, 4)

@@ -1,39 +1,75 @@
 import SwiftUI
 import WidgetKit
 
-/// 仿截图样式的周课表网格：左侧节次 + 时间，上方 日～六，课程色块跨节次
+/// 周课表网格：左侧节次，上方星期，课程色块跨节次。
+/// 设计原则：黑白为主；没有周末课就只显示周一到周五；今天一列有淡底色；
+/// 上完的课变暗；正在上的课反白；考试用白色描边；午休/晚饭的大间隔画细线。
 struct WeekGridView: View {
     let timetable: Timetable
-    /// 用来决定显示哪一周、哪一天高亮
+    /// 显示哪一周（也是「现在」，用来判断哪些课已经上完）
     let date: Date
     let periodRange: ClosedRange<Int>
     var highlightToday: Bool = true
     /// App 里用液态玻璃色块；小组件里用纯色
     var glassBlocks: Bool = false
+    /// App 里格子够大，可以多显示老师
+    var showTeacher: Bool = false
 
     @Environment(\.widgetRenderingMode) private var renderingMode
     private let cal = Calendar.current
-    private let weekdayChars = ["日", "一", "二", "三", "四", "五", "六"]
+    private let weekdayChars = ["", "一", "二", "三", "四", "五", "六", "日"]
 
-    /// 本周（周日开头）的 7 天
+    private var week: Int? { timetable.weekNumber(for: date) }
+
+    private var monday: Date {
+        let d = cal.startOfDay(for: date)
+        return cal.date(byAdding: .day, value: -(d.isoWeekday - 1), to: d)!
+    }
+
+    /// 本周周末有没有课或考试；没有就只显示周一到周五
+    private var showWeekend: Bool {
+        for wd in [6, 7] {
+            if !timetable.courses(weekday: wd, week: week).isEmpty { return true }
+            let day = cal.date(byAdding: .day, value: wd - 1, to: monday)!
+            if !timetable.exams(on: day).isEmpty { return true }
+        }
+        return false
+    }
+
     private var days: [Date] {
-        let wd = cal.component(.weekday, from: date) // 1 = 周日
-        let sunday = cal.date(byAdding: .day, value: -(wd - 1), to: cal.startOfDay(for: date))!
-        return (0..<7).map { cal.date(byAdding: .day, value: $0, to: sunday)! }
+        (0..<(showWeekend ? 7 : 5)).map { cal.date(byAdding: .day, value: $0, to: monday)! }
     }
 
     var body: some View {
         GeometryReader { geo in
-            let labelW = max(38, geo.size.width * 0.115)
+            let cols = CGFloat(days.count)
+            let labelW = max(34, geo.size.width * 0.1)
             let dense = geo.size.height / CGFloat(periodRange.count + 1) < 40
-            let headerH = dense ? max(28, geo.size.height * 0.075) : max(34, geo.size.height * 0.13)
-            let colW = (geo.size.width - labelW) / 7
-            let rows = max(periodRange.count, 1)
-            let rowH = (geo.size.height - headerH) / CGFloat(rows)
-            let week = timetable.weekNumber(for: date)
+            let headerH = dense ? max(30, geo.size.height * 0.075) : max(36, geo.size.height * 0.12)
+            let gridW = geo.size.width - labelW - 6
+            let colW = gridW / cols
+            let rowH = (geo.size.height - headerH - 4) / CGFloat(max(periodRange.count, 1))
+            let gap: CGFloat = dense ? 2 : 3
+            let radius: CGFloat = rowH < 36 ? 7 : 10
 
             ZStack(alignment: .topLeading) {
+                // 今天这一列的淡底色
+                if highlightToday, let col = days.firstIndex(where: { cal.isDateInToday($0) }) {
+                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
+                        .frame(width: colW, height: geo.size.height - 4)
+                        .offset(x: labelW + CGFloat(col) * colW, y: 2)
+                }
+
                 header(labelW: labelW, colW: colW, headerH: headerH, dense: dense)
+
+                // 午休 / 晚饭这种大间隔：细分隔线
+                ForEach(breakRows, id: \.self) { row in
+                    Rectangle()
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: gridW + labelW - 10, height: 0.6)
+                        .offset(x: 6, y: headerH + CGFloat(row) * rowH)
+                }
 
                 ForEach(Array(periodRange), id: \.self) { p in
                     periodLabel(p, dense: dense)
@@ -46,25 +82,32 @@ struct WeekGridView: View {
                         let s = max(c.startPeriod, periodRange.lowerBound)
                         let e = min(c.endPeriod, periodRange.upperBound)
                         if s <= e {
-                            CourseBlock(course: c, compact: rowH < 40, tiny: rowH < 36, glass: glassBlocks,
-                                        accented: renderingMode == .accented)
-                                .frame(width: colW - 6, height: CGFloat(e - s + 1) * rowH - 6)
-                                .offset(x: labelW + CGFloat(col) * colW + 3,
-                                        y: headerH + CGFloat(s - periodRange.lowerBound) * rowH + 3)
+                            CourseBlock(course: c,
+                                        state: state(of: c, on: day),
+                                        colorful: timetable.colorful ?? false,
+                                        compact: rowH < 40, tiny: rowH < 36,
+                                        showTeacher: showTeacher && rowH >= 44,
+                                        glass: glassBlocks,
+                                        accented: renderingMode == .accented,
+                                        radius: radius)
+                                .frame(width: colW - gap * 2, height: CGFloat(e - s + 1) * rowH - gap * 2)
+                                .offset(x: labelW + CGFloat(col) * colW + gap,
+                                        y: headerH + CGFloat(s - periodRange.lowerBound) * rowH + gap)
                         }
                     }
                 }
 
-                // 考试（画在课程上面）：按实际起止时间在格子里所占的比例来定位
+                // 考试：按实际起止时间所占比例定位，画在课程上面
                 ForEach(Array(days.enumerated()), id: \.offset) { col, day in
                     ForEach(timetable.exams(on: day)) { ex in
                         let r0 = rowPosition(ex.start.minutesOfDay)
                         let r1 = rowPosition(ex.end.minutesOfDay)
                         if r1 - r0 > 0.01 {
                             let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
-                            ExamBlock(exam: ex, compact: h < 70, tiny: h < 45, accented: renderingMode == .accented)
-                                .frame(width: colW - 6, height: h)
-                                .offset(x: labelW + CGFloat(col) * colW + 3,
+                            ExamBlock(exam: ex, compact: h < 70, tiny: h < 45,
+                                      past: ex.end < date, accented: renderingMode == .accented, radius: radius)
+                                .frame(width: colW - gap * 2, height: h)
+                                .offset(x: labelW + CGFloat(col) * colW + gap,
                                         y: headerH + CGFloat(r0) * rowH + 1)
                         }
                     }
@@ -73,8 +116,31 @@ struct WeekGridView: View {
         }
     }
 
-    /// 把一天里的某个时刻换算成「第几行」（可以是小数）。
-    /// 在某节课里面就按这一节的进度插值；落在课间就贴到下一节的上沿。
+    // MARK: 状态
+
+    private func state(of c: Course, on day: Date) -> CourseBlock.State {
+        let today = cal.startOfDay(for: date)
+        let d = cal.startOfDay(for: day)
+        if d < today { return .past }
+        if d > today { return .upcoming }
+        let now = date.minutesOfDay
+        let s = timetable.period(c.startPeriod)?.startMinutes ?? 0
+        let e = timetable.period(c.endPeriod)?.endMinutes ?? 0
+        if e <= now { return .past }
+        if s <= now { return .ongoing }
+        return .upcoming
+    }
+
+    /// 和下一节之间隔了 30 分钟以上的位置（行号，画在这一行的上沿）
+    private var breakRows: [Int] {
+        periodRange.dropLast().compactMap { p in
+            guard let a = timetable.period(p), let b = timetable.period(p + 1),
+                  a.endMinutes > 0, b.startMinutes - a.endMinutes >= 30 else { return nil }
+            return p + 1 - periodRange.lowerBound
+        }
+    }
+
+    /// 把一天里的某个时刻换算成「第几行」（可以是小数）
     private func rowPosition(_ minute: Int) -> Double {
         let ps = periodRange.compactMap { timetable.period($0) }.sorted { $0.index < $1.index }
         for p in ps {
@@ -88,25 +154,39 @@ struct WeekGridView: View {
         return Double(periodRange.count)
     }
 
+    // MARK: 表头 / 节次
+
     @ViewBuilder
     private func header(labelW: CGFloat, colW: CGFloat, headerH: CGFloat, dense: Bool) -> some View {
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                Text("\(cal.component(.month, from: date))")
-                Text("月")
+            Group {
+                if let w = week, w > 0 {
+                    VStack(spacing: -1) {
+                        Text("第").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                        Text("\(w)").font(.system(size: dense ? 15 : 18, weight: .bold, design: .rounded).monospacedDigit())
+                        Text("周").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                    }
+                } else {
+                    VStack(spacing: -1) {
+                        Text("\(cal.component(.month, from: date))")
+                            .font(.system(size: dense ? 15 : 18, weight: .bold, design: .rounded).monospacedDigit())
+                        Text("月").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                    }
+                }
             }
-            .font(.system(size: dense ? 11 : 13, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: labelW)
 
-            ForEach(Array(days.enumerated()), id: \.offset) { i, d in
+            ForEach(Array(days.enumerated()), id: \.offset) { _, d in
                 let isToday = highlightToday && cal.isDateInToday(d)
-                VStack(spacing: dense ? 0 : 1) {
-                    Text(weekdayChars[i])
+                VStack(spacing: dense ? 0 : 2) {
+                    Text(weekdayChars[d.isoWeekday])
+                        .font(.system(size: dense ? 11 : 12, weight: isToday ? .bold : .medium))
                     Text("\(cal.component(.day, from: d))")
+                        .font(.system(size: dense ? 10 : 11, weight: isToday ? .bold : .regular, design: .rounded)
+                            .monospacedDigit())
                 }
-                .font(.system(size: dense ? 11 : 13, weight: isToday ? .heavy : .regular))
-                .foregroundStyle(isToday ? Color.white : Color.white.opacity(0.55))
+                .foregroundStyle(isToday ? Color.white : Color.white.opacity(0.45))
                 .widgetAccentable(isToday)
                 .frame(width: colW)
             }
@@ -115,117 +195,135 @@ struct WeekGridView: View {
     }
 
     private func periodLabel(_ p: Int, dense: Bool) -> some View {
-        VStack(spacing: dense ? 0 : 1) {
+        VStack(spacing: 0) {
             Text("\(p)")
-                .font(.system(size: dense ? 12 : 17, weight: .bold))
-                .foregroundStyle(.white)
-            if let t = timetable.period(p) {
+                .font(.system(size: dense ? 12 : 15, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.9))
+            if let t = timetable.period(p), t.startMinutes > 0 {
                 Text(t.start)
                 if !dense { Text(t.end) }
             }
         }
-        .font(.system(size: 9, weight: .medium).monospacedDigit())
-        .foregroundStyle(Color.white.opacity(0.6))
+        .font(.system(size: 8, weight: .medium).monospacedDigit())
+        .foregroundStyle(Color.white.opacity(0.4))
     }
 }
 
 struct CourseBlock: View {
+    enum State { case past, ongoing, upcoming }
+
     let course: Course
+    var state: State = .upcoming
+    var colorful: Bool = false
     var compact: Bool = false
-    /// 一块小组件放下全天 11 节时，每节很矮：只显示课名和地点
+    /// 一块小组件放下全天 11 节时，每节很矮：只显示课名和教室
     var tiny: Bool = false
+    var showTeacher: Bool = false
     var glass: Bool = false
     /// 小组件处于「着色 / 透明」（iOS 26 液态玻璃主屏）模式
     var accented: Bool = false
+    var radius: CGFloat = 10
 
     /// 「主校区 A101」→「A101」
-    private var shortLocation: String {
+    private var room: String {
         let parts = course.location.split(separator: " ")
         return parts.count > 1 ? parts.dropFirst().joined(separator: " ") : course.location
     }
 
+    private var ongoing: Bool { state == .ongoing && !accented }
+
+    private var fill: Color {
+        if ongoing { return .white }
+        if colorful { return Color(hex: course.colorHex).opacity(0.5) }
+        return Color.white.opacity(0.13)
+    }
+
     var body: some View {
-        let base = Color(hex: course.colorHex)
-        ZStack(alignment: .top) {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let fg: Color = ongoing ? .black : .white
+        ZStack(alignment: .topLeading) {
             if glass {
-                Color.clear.glassCard(cornerRadius: 10, tint: base.opacity(0.75), interactive: true)
+                Color.clear.glassCard(cornerRadius: radius,
+                                      tint: ongoing ? .white : (colorful ? Color(hex: course.colorHex).opacity(0.5) : nil),
+                                      interactive: true)
             } else if accented {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.white.opacity(0.22))
-                    .widgetAccentable()
+                shape.fill(Color.white.opacity(state == .ongoing ? 0.4 : 0.18)).widgetAccentable()
             } else {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(base)
+                shape.fill(fill)
+                shape.strokeBorder(Color.white.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
-            Capsule()
-                .fill(Color.white.opacity(0.25))
-                .frame(height: tiny ? 2 : 3)
-                .padding(.horizontal, 5)
-                .padding(.top, tiny ? 3 : 4)
-            VStack(spacing: tiny ? 1 : 2) {
+
+            VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
                 Text(course.name)
-                    .font(.system(size: tiny ? 9 : (compact ? 10 : 12), weight: .bold))
-                if !tiny && !course.teacher.isEmpty {
-                    Text(course.teacher)
-                        .font(.system(size: compact ? 9 : 11, weight: .semibold))
-                }
+                    .font(.system(size: tiny ? 9 : (compact ? 10 : 11.5), weight: .semibold))
+                    .lineLimit(tiny ? 2 : 3)
                 if !course.location.isEmpty {
-                    Text("@" + (tiny ? shortLocation : course.location))
-                        .font(.system(size: tiny ? 8 : (compact ? 9 : 11), weight: .semibold))
+                    Text(room)
+                        .font(.system(size: tiny ? 8 : (compact ? 8.5 : 9.5), weight: .medium))
+                        .foregroundStyle(fg.opacity(0.6))
+                        .lineLimit(2)
+                }
+                if showTeacher && !tiny && !course.teacher.isEmpty {
+                    Text(course.teacher)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(fg.opacity(0.45))
+                        .lineLimit(1)
                 }
             }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(.white)
+            .foregroundStyle(fg)
             .minimumScaleFactor(tiny ? 0.5 : 0.6)
-            .padding(.horizontal, 2)
-            .padding(.top, tiny ? 6 : 10)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, tiny ? 4 : 5)
+            .padding(.vertical, tiny ? 3 : 5)
         }
+        .opacity(state == .past ? 0.4 : 1)
     }
 }
 
-/// 小组件卡片背景（和截图一样的深灰）。在 iOS 26 透明/着色模式下系统会自动换成玻璃。
-struct CardBackground: View {
-    var body: some View {
-        LinearGradient(colors: [Color(white: 0.13), Color(white: 0.07)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-}
-
-
-/// 考试色块：黑白反色，一眼和普通课区分开
+/// 考试：白色细描边 + 透明底，和课程的实心块区分开
 struct ExamBlock: View {
     let exam: Exam
     var compact: Bool = false
     var tiny: Bool = false
+    var past: Bool = false
     var accented: Bool = false
+    var radius: CGFloat = 10
 
     var body: some View {
-        let fg: Color = accented ? .white : .black
-        ZStack {
-            if accented {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.white.opacity(0.4)).widgetAccentable()
-            } else {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white)
-            }
-            VStack(spacing: 2) {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            shape.fill(Color.black.opacity(accented ? 0 : 0.55))
+            shape.strokeBorder(Color.white, lineWidth: 1.2).widgetAccentable()
+            VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
                 Text("考试")
-                    .font(.system(size: compact ? 8 : 9, weight: .heavy))
-                    .foregroundStyle(accented ? Color.black : Color.white)
-                    .padding(.horizontal, 5).padding(.vertical, 1)
-                    .background(fg, in: Capsule())
-                Text(exam.name).font(.system(size: compact ? 10 : 12, weight: .bold))
-                Text(exam.timeText).font(.system(size: compact ? 8 : 10, weight: .semibold).monospacedDigit())
+                    .font(.system(size: compact ? 7.5 : 8.5, weight: .heavy))
+                    .tracking(1)
+                    .foregroundStyle(.white.opacity(0.6))
+                Text(exam.name)
+                    .font(.system(size: compact ? 10 : 11.5, weight: .semibold))
+                    .lineLimit(2)
+                Text(exam.timeText)
+                    .font(.system(size: compact ? 8 : 9.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.7))
                 if !tiny && !exam.location.isEmpty {
-                    Text("@" + exam.location).font(.system(size: compact ? 8 : 10, weight: .semibold))
+                    Text(exam.location.split(separator: " ").last.map(String.init) ?? exam.location)
+                        .font(.system(size: compact ? 8 : 9.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
                 }
             }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(fg)
+            .foregroundStyle(.white)
             .minimumScaleFactor(0.55)
-            .padding(3)
+            .padding(.horizontal, 5)
+            .padding(.vertical, tiny ? 3 : 5)
         }
+        .opacity(past ? 0.4 : 1)
+    }
+}
+
+/// 小组件卡片背景。iOS 26 透明/着色模式下系统会自动换成玻璃。
+struct CardBackground: View {
+    var body: some View {
+        LinearGradient(colors: [Color(white: 0.11), Color(white: 0.05)],
+                       startPoint: .top, endPoint: .bottom)
     }
 }

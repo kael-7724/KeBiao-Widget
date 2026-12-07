@@ -45,6 +45,14 @@ struct SettingsView: View {
                     Text("开启后，只在课程设定的周次显示该课。")
                 }
 
+                Section {
+                    Toggle("课程用柔和彩色", isOn: Binding(
+                        get: { model.timetable.colorful ?? false },
+                        set: { model.timetable.colorful = $0 }))
+                } header: { Text("外观") } footer: {
+                    Text("关闭时课表为黑白风格（默认）。正在上的课会反白显示，上完的课会变暗。")
+                }
+
                 Section("节次时间") {
                     ForEach($model.timetable.periods) { $p in
                         HStack {
