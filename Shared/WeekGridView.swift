@@ -274,6 +274,8 @@ struct CourseBlock: View {
             }
             .foregroundStyle(fg)
             .minimumScaleFactor(tiny ? 0.5 : 0.6)
+            .padding(.horizontal, tiny ? 4 : 5)
+            .padding(.vertical, tiny ? 3 : 5)
 
             if course.adjusted == true {
                 Text("调")
@@ -284,8 +286,6 @@ struct CourseBlock: View {
                     .padding(3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
-            .padding(.horizontal, tiny ? 4 : 5)
-            .padding(.vertical, tiny ? 3 : 5)
         }
         .opacity(state == .past ? 0.4 : 1)
     }
