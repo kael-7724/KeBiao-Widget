@@ -100,13 +100,25 @@ struct SimpleProvider: TimelineProvider {
 // MARK: - 周课表小组件（大号，仿截图）
 
 struct WeekWidgetView: View {
+    @Environment(\.widgetFamily) private var family
     let entry: CourseEntry
     var body: some View {
-        WeekGridView(timetable: entry.timetable,
-                     date: entry.date,
-                     periodRange: entry.section.range(for: entry.timetable, at: entry.date))
+        // 超大号（iOS 27 的 4×6 竖版 / iPad 超大号）放得下全天，「自动」时直接显示全天
+        let big = family != .systemLarge
+        let t = entry.timetable
+        let range = (big && entry.section == .auto)
+            ? DaySection.allDay.range(for: t, at: entry.date)
+            : entry.section.range(for: t, at: entry.date)
+        WeekGridView(timetable: t, date: entry.date, periodRange: range)
             .containerBackground(for: .widget) { CardBackground() }
     }
+}
+
+/// iOS 27 起 iPhone 也有 4×6 的超大号竖版小组件（主屏和负一屏都能放）
+private var weekFamilies: [WidgetFamily] {
+    var f: [WidgetFamily] = [.systemLarge, .systemExtraLarge]
+    if #available(iOS 27.0, *) { f.append(.systemExtraLargePortrait) }
+    return f
 }
 
 struct WeekWidget: Widget {
@@ -116,7 +128,7 @@ struct WeekWidget: Widget {
         }
         .configurationDisplayName("周课表")
         .description("一周课表，可选上午 / 下午 / 晚上，长按小组件编辑")
-        .supportedFamilies([.systemLarge, .systemExtraLarge])
+        .supportedFamilies(weekFamilies)
         .contentMarginsDisabled()
     }
 }

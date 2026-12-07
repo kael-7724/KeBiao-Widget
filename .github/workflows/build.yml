@@ -5,13 +5,14 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 26 (Liquid Glass SDK)
+      - name: Select newest Xcode (iOS 27 SDK for 4x6 widgets)
         run: |
           ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
           echo "Using $XC"
           sudo xcode-select -s "$XC"
           xcodebuild -version

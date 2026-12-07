@@ -25,7 +25,7 @@ struct WeekGridView: View {
     var body: some View {
         GeometryReader { geo in
             let labelW = max(38, geo.size.width * 0.115)
-            let dense = periodRange.count > 6
+            let dense = geo.size.height / CGFloat(periodRange.count + 1) < 40
             let headerH = dense ? max(28, geo.size.height * 0.075) : max(34, geo.size.height * 0.13)
             let colW = (geo.size.width - labelW) / 7
             let rows = max(periodRange.count, 1)
