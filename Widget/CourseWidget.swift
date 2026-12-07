@@ -300,7 +300,7 @@ struct ExamWidgetView: View {
 
     private func small(_ e: Exam, more: Int) -> some View {
         let d = days(e)
-        return VStack(alignment: .center, spacing: 2) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text("考试倒计时").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
             Text(e.name).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
@@ -318,21 +318,20 @@ struct ExamWidgetView: View {
             }
         }
         .foregroundStyle(.white)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func medium(_ list: [Exam]) -> some View {
-        VStack(alignment: .center, spacing: 7) {
+        VStack(alignment: .leading, spacing: 7) {
             Text("考试倒计时").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.6))
             ForEach(list) { e in
                 let d = days(e)
                 HStack(spacing: 10) {
                     Text(d <= 0 ? "今天" : "\(d)天")
                         .font(.system(size: 15, weight: .heavy).monospacedDigit())
-                        .frame(width: 50)
+                        .frame(width: 50, alignment: .leading)
                         .widgetAccentable()
-                    VStack(alignment: .center, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(e.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
                         Text(e.start.formatted(.dateTime.month().day().weekday()) + " " + e.timeText + " @" + e.location)
                             .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
@@ -342,8 +341,7 @@ struct ExamWidgetView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
