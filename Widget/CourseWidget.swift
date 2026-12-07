@@ -109,7 +109,7 @@ struct WeekWidgetView: View {
         let range = (big && entry.section == .auto)
             ? DaySection.allDay.range(for: t, at: entry.date)
             : entry.section.range(for: t, at: entry.date)
-        WeekGridView(timetable: t, date: entry.date, periodRange: range)
+        WeekGridView(timetable: t, date: entry.date, periodRange: range, now: entry.date)
             .containerBackground(for: .widget) { CardBackground() }
     }
 }
@@ -148,7 +148,7 @@ struct TodayWidgetView: View {
     var body: some View {
         let t = entry.timetable
         let week = t.weekNumber(for: entry.date)
-        let all = t.courses(weekday: entry.date.isoWeekday, week: week)
+        let all = t.courses(on: entry.date)
         let nowM = entry.date.minutesOfDay
         let remaining = all.filter { (t.period($0.endPeriod)?.endMinutes ?? 0) > nowM }
 

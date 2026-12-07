@@ -14,6 +14,8 @@ struct Course: Codable, Identifiable, Hashable {
     /// 上课周次；空数组表示每周都上
     var weeks: [Int] = []
     var colorHex: String
+    /// 临时调课加进来的（只在某一天出现）
+    var adjusted: Bool? = nil
 
     func occurs(inWeek week: Int?) -> Bool {
         guard let week, !weeks.isEmpty else { return true }
@@ -42,6 +44,31 @@ struct Exam: Codable, Identifiable, Hashable {
     }
 }
 
+struct Adjustment: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable { case cancel, add }
+    var id: UUID = UUID()
+    var kind: Kind
+    /// "2026-12-09"
+    var date: String
+    var name: String
+    /// cancel 时 0 表示当天这门课全停
+    var startPeriod: Int = 0
+    var endPeriod: Int = 0
+    var location: String? = nil
+    var teacher: String? = nil
+    var note: String? = nil
+
+    static func key(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    var day: Date? {
+        let p = date.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
+    }
+}
+
 struct PeriodTime: Codable, Hashable, Identifiable {
     var index: Int
     var start: String   // "08:30"
@@ -62,6 +89,8 @@ struct Timetable: Codable {
     var totalWeeks: Int = 20
     var periods: [PeriodTime]
     var courses: [Course]
+    /// 临时调课：某一天停某节课 / 加某节课（换教室、调到别的时间 = 停 + 加）
+    var adjustments: [Adjustment]? = nil
     /// 课程色块用柔和彩色（nil / false = 黑白）
     var colorful: Bool? = nil
     /// 考试（旧版本保存的数据里没有这个字段，所以是可选的）
@@ -92,6 +121,26 @@ struct Timetable: Codable {
         let days = cal.dateComponents([.day], from: s, to: d).day ?? 0
         let w = Int(floor(Double(days) / 7.0)) + 1
         return w
+    }
+
+    /// 某一天实际要上的课：常规课表 − 当天停的 + 当天加的
+    func courses(on day: Date) -> [Course] {
+        let key = Adjustment.key(day)
+        let adj = (adjustments ?? []).filter { $0.date == key }
+        let cancelled = adj.filter { $0.kind == .cancel }
+        var list = courses(weekday: day.isoWeekday, week: weekNumber(for: day)).filter { c in
+            !cancelled.contains { $0.name == c.name && ($0.startPeriod == 0 || $0.startPeriod == c.startPeriod) }
+        }
+        for a in adj where a.kind == .add {
+            let base = courses.first { $0.name == a.name }
+            list.append(Course(id: a.id, name: a.name,
+                               teacher: a.teacher ?? base?.teacher ?? "",
+                               location: a.location ?? base?.location ?? "",
+                               weekday: day.isoWeekday, startPeriod: a.startPeriod,
+                               endPeriod: max(a.endPeriod, a.startPeriod),
+                               colorHex: base?.colorHex ?? Palette.colors[0], adjusted: true))
+        }
+        return list.sorted { $0.startPeriod < $1.startPeriod }
     }
 
     func courses(weekday: Int, week: Int?) -> [Course] {

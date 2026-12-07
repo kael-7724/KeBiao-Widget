@@ -20,6 +20,10 @@ struct Render {
         let ex = cal.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14, minute: 0))!
         t.exams = [Exam(name: "程序设计", start: ex, end: ex.addingTimeInterval(7200),
                         location: "主校区 A101")]
+        t.adjustments = [
+            Adjustment(kind: .cancel, date: "2026-12-10", name: "体育", startPeriod: 7),
+            Adjustment(kind: .add, date: "2026-12-10", name: "体育", startPeriod: 9, endPeriod: 10, location: "主校区 C302"),
+        ]
         t.semesterStart = cal.date(from: DateComponents(year: 2026, month: 9, day: 7))
 
         func save(_ v: some View, _ w: CGFloat, _ h: CGFloat, _ name: String) {
@@ -35,11 +39,11 @@ struct Render {
                 print("wrote \(name)")
             }
         }
-        save(WeekGridView(timetable: t, date: now, periodRange: 1...4), 364, 382, "large-morning")
-        save(WeekGridView(timetable: t, date: now, periodRange: 5...8), 364, 382, "large-afternoon")
-        save(WeekGridView(timetable: t, date: now, periodRange: 1...11), 364, 382, "large-allday")
-        save(WeekGridView(timetable: t, date: now, periodRange: 1...11), 364, 600, "xl-portrait")
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...4, now: now), 364, 382, "large-morning")
+        save(WeekGridView(timetable: t, date: now, periodRange: 5...8, now: now), 364, 382, "large-afternoon")
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 382, "large-allday")
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 600, "xl-portrait")
         var c = t; c.colorful = true
-        save(WeekGridView(timetable: c, date: now, periodRange: 1...11), 364, 600, "xl-colorful")
+        save(WeekGridView(timetable: c, date: now, periodRange: 1...11, now: now), 364, 600, "xl-colorful")
     }
 }

@@ -42,6 +42,8 @@ struct ContentView: View {
     @State private var editing: Course?
     @State private var showSettings = false
     @State private var showImport = false
+    @State private var pendingAdjust: PendingAdjust?
+    @State private var badCode = false
 
     var body: some View {
         NavigationStack {
@@ -65,6 +67,8 @@ struct ContentView: View {
 
                     if !model.timetable.examList.isEmpty { examSection }
 
+                    AdjustmentList()
+
                     courseList
 
                     if !TimetableStore.isShared {
@@ -81,6 +85,9 @@ struct ContentView: View {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { pasteCode() } label: { Image(systemName: "wand.and.stars") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showImport = true } label: { Image(systemName: "square.and.arrow.down.on.square") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -93,7 +100,22 @@ struct ContentView: View {
             }
             .sheet(item: $editing) { c in EditCourseView(course: c).environmentObject(model) }
             .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
+            .sheet(item: $pendingAdjust) { p in AdjustSheet(payload: p.payload).environmentObject(model) }
+            .alert("没识别到调课码", isPresented: $badCode) { Button("好") {} } message: {
+                Text("先在 Claude 里复制调课码（KEBIAO1: 开头），再点这个按钮。")
+            }
+            .onOpenURL { url in
+                if let p = AdjustCode.parse(url.absoluteString) { pendingAdjust = PendingAdjust(payload: p) }
+            }
             .fullScreenCover(isPresented: $showImport) { WebImportView().environmentObject(model) }
+        }
+    }
+
+    private func pasteCode() {
+        if let s = UIPasteboard.general.string, let p = AdjustCode.parse(s) {
+            pendingAdjust = PendingAdjust(payload: p)
+        } else {
+            badCode = true
         }
     }
 

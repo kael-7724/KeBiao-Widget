@@ -6,7 +6,7 @@ import WidgetKit
 /// 上完的课变暗；正在上的课反白；考试用白色描边；午休/晚饭的大间隔画细线。
 struct WeekGridView: View {
     let timetable: Timetable
-    /// 显示哪一周（也是「现在」，用来判断哪些课已经上完）
+    /// 显示哪一周
     let date: Date
     let periodRange: ClosedRange<Int>
     var highlightToday: Bool = true
@@ -14,6 +14,8 @@ struct WeekGridView: View {
     var glassBlocks: Bool = false
     /// App 里格子够大，可以多显示老师
     var showTeacher: Bool = false
+    /// 「现在」：判断哪些课上完了、哪节正在上（小组件里传时间线的时刻）
+    var now: Date = Date()
 
     @Environment(\.widgetRenderingMode) private var renderingMode
     private let cal = Calendar.current
@@ -29,8 +31,8 @@ struct WeekGridView: View {
     /// 本周周末有没有课或考试；没有就只显示周一到周五
     private var showWeekend: Bool {
         for wd in [6, 7] {
-            if !timetable.courses(weekday: wd, week: week).isEmpty { return true }
             let day = cal.date(byAdding: .day, value: wd - 1, to: monday)!
+            if !timetable.courses(on: day).isEmpty { return true }
             if !timetable.exams(on: day).isEmpty { return true }
         }
         return false
@@ -54,7 +56,7 @@ struct WeekGridView: View {
 
             ZStack(alignment: .topLeading) {
                 // 今天这一列的淡底色
-                if highlightToday, let col = days.firstIndex(where: { cal.isDateInToday($0) }) {
+                if highlightToday, let col = days.firstIndex(where: { cal.isDate($0, inSameDayAs: now) }) {
                     RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
                         .fill(Color.white.opacity(0.06))
                         .frame(width: colW, height: geo.size.height - 4)
@@ -78,7 +80,7 @@ struct WeekGridView: View {
                 }
 
                 ForEach(Array(days.enumerated()), id: \.offset) { col, day in
-                    ForEach(timetable.courses(weekday: day.isoWeekday, week: week)) { c in
+                    ForEach(timetable.courses(on: day)) { c in
                         let s = max(c.startPeriod, periodRange.lowerBound)
                         let e = min(c.endPeriod, periodRange.upperBound)
                         if s <= e {
@@ -105,7 +107,7 @@ struct WeekGridView: View {
                         if r1 - r0 > 0.01 {
                             let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
                             ExamBlock(exam: ex, compact: h < 70, tiny: h < 45,
-                                      past: ex.end < date, accented: renderingMode == .accented, radius: radius)
+                                      past: ex.end < now, accented: renderingMode == .accented, radius: radius)
                                 .frame(width: colW - gap * 2, height: h)
                                 .offset(x: labelW + CGFloat(col) * colW + gap,
                                         y: headerH + CGFloat(r0) * rowH + 1)
@@ -119,11 +121,11 @@ struct WeekGridView: View {
     // MARK: 状态
 
     private func state(of c: Course, on day: Date) -> CourseBlock.State {
-        let today = cal.startOfDay(for: date)
+        let today = cal.startOfDay(for: self.now)
         let d = cal.startOfDay(for: day)
         if d < today { return .past }
         if d > today { return .upcoming }
-        let now = date.minutesOfDay
+        let now = self.now.minutesOfDay
         let s = timetable.period(c.startPeriod)?.startMinutes ?? 0
         let e = timetable.period(c.endPeriod)?.endMinutes ?? 0
         if e <= now { return .past }
@@ -178,7 +180,7 @@ struct WeekGridView: View {
             .frame(width: labelW)
 
             ForEach(Array(days.enumerated()), id: \.offset) { _, d in
-                let isToday = highlightToday && cal.isDateInToday(d)
+                let isToday = highlightToday && cal.isDate(d, inSameDayAs: now)
                 VStack(spacing: dense ? 0 : 2) {
                     Text(weekdayChars[d.isoWeekday])
                         .font(.system(size: dense ? 11 : 12, weight: isToday ? .bold : .medium))
@@ -272,6 +274,16 @@ struct CourseBlock: View {
             }
             .foregroundStyle(fg)
             .minimumScaleFactor(tiny ? 0.5 : 0.6)
+
+            if course.adjusted == true {
+                Text("调")
+                    .font(.system(size: 7.5, weight: .heavy))
+                    .foregroundStyle(ongoing ? Color.white : Color.black)
+                    .frame(width: 12, height: 12)
+                    .background(ongoing ? Color.black : Color.white, in: Circle())
+                    .padding(3)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            }
             .padding(.horizontal, tiny ? 4 : 5)
             .padding(.vertical, tiny ? 3 : 5)
         }
@@ -291,7 +303,7 @@ struct ExamBlock: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack(alignment: .topLeading) {
-            shape.fill(Color.black.opacity(accented ? 0 : 0.55))
+            shape.fill(accented ? Color.clear : Color(white: 0.07))
             shape.strokeBorder(Color.white, lineWidth: 1.2).widgetAccentable()
             VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
                 Text("考试")

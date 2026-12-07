@@ -29,6 +29,9 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
+        CFBundleURLTypes:
+          - CFBundleURLName: com.kael.kebiao
+            CFBundleURLSchemes: [kebiao]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     entitlements:
