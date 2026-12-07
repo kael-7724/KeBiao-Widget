@@ -208,10 +208,98 @@ struct TodayWidget: Widget {
     }
 }
 
+// MARK: - 考试倒计时（小号 / 中号）
+
+struct ExamWidgetView: View {
+    @Environment(\.widgetFamily) var family
+    let entry: CourseEntry
+
+    var body: some View {
+        let upcoming = entry.timetable.examList.filter { $0.end > entry.date }
+        Group {
+            if let first = upcoming.first {
+                if family == .systemSmall { small(first, more: upcoming.count - 1) }
+                else { medium(Array(upcoming.prefix(3))) }
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: "checkmark.seal").font(.title2)
+                    Text("没有待考的考试").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(.white.opacity(0.8))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .containerBackground(for: .widget) { Color.black }
+    }
+
+    private func days(_ e: Exam) -> Int {
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: entry.date), to: cal.startOfDay(for: e.start)).day ?? 0
+    }
+
+    private func small(_ e: Exam, more: Int) -> some View {
+        let d = days(e)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("考试倒计时").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+            Text(e.name).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(d <= 0 ? "今天" : "\(d)")
+                    .font(.system(size: d <= 0 ? 30 : 44, weight: .heavy).monospacedDigit())
+                    .widgetAccentable()
+                if d > 0 { Text("天").font(.system(size: 14, weight: .bold)) }
+            }
+            Text(e.start.formatted(.dateTime.month().day()) + " " + e.timeText)
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.6))
+            if more > 0 {
+                Text("之后还有 \(more) 场").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func medium(_ list: [Exam]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("考试倒计时").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.6))
+            ForEach(list) { e in
+                let d = days(e)
+                HStack(spacing: 10) {
+                    Text(d <= 0 ? "今天" : "\(d)天")
+                        .font(.system(size: 15, weight: .heavy).monospacedDigit())
+                        .frame(width: 50, alignment: .leading)
+                        .widgetAccentable()
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(e.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                        Text(e.start.formatted(.dateTime.month().day().weekday()) + " " + e.timeText + " @" + e.location)
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ExamWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ExamWidget", provider: SimpleProvider()) {
+            ExamWidgetView(entry: $0)
+        }
+        .configurationDisplayName("考试倒计时")
+        .description("下一场考试还有几天")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 @main
 struct CourseWidgetBundle: WidgetBundle {
     var body: some Widget {
         WeekWidget()
         TodayWidget()
+        ExamWidget()
     }
 }

@@ -4,6 +4,7 @@ import WebKit
 /// 内置浏览器：登录教务系统 → 打开「我的课表」→ 自动识别 → 导入
 @MainActor final class WebState: ObservableObject {
     @Published var found: [RawCourse] = []
+    @Published var foundExams: [RawExam] = []
     @Published var source = ""
     @Published var loading = false
     @Published var canGoBack = false
@@ -48,12 +49,30 @@ import WebKit
         }
     }
 
+    func offerExams(_ raws: [RawExam]) {
+        guard !raws.isEmpty else { return }
+        if raws.count >= foundExams.count { foundExams = raws }
+    }
+
     func scrapeNow(manual: Bool = false, completion: ((Int) -> Void)? = nil) {
         // 所有标签页都读一遍，从最上面的开始
         let pages = Array(tabs.reversed())
         guard !pages.isEmpty else { completion?(0); return }
-        var total = 0, pending = pages.count
+        var total = 0, pending = pages.count * 2
         for wv in pages {
+            wv.evaluateJavaScript(ImportScripts.scrapeExams) { [weak self] result, _ in
+                guard let self else { return }
+                if let s = result as? String, let d = s.data(using: .utf8),
+                   let rows = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] {
+                    let exams = rows.compactMap { r in
+                        Importer.examFrom(fields: r.mapValues { ($0 as? String) ?? "\($0)" })
+                    }
+                    total += exams.count
+                    self.offerExams(exams)
+                }
+                pending -= 1
+                if pending == 0 { completion?(total) }
+            }
             wv.evaluateJavaScript(ImportScripts.scrape) { [weak self] result, _ in
                 guard let self else { return }
                 if let s = result as? String, let d = s.data(using: .utf8),
@@ -181,8 +200,14 @@ struct JWWebView: UIViewRepresentable {
 
         func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let text = message.body as? String else { return }
-            let raws = Importer.parseZhengFangJSON(text)
-            DispatchQueue.main.async { self.state.offer(raws, from: "教务接口") }
+            if text.contains("kbList") {
+                let raws = Importer.parseZhengFangJSON(text)
+                DispatchQueue.main.async { self.state.offer(raws, from: "教务接口") }
+            }
+            if text.contains("\"kssj\"") {
+                let exams = Importer.parseExamJSON(text)
+                DispatchQueue.main.async { self.state.offerExams(exams) }
+            }
         }
 
         func webView(_ wv: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -224,6 +249,7 @@ struct WebImportView: View {
     @State private var input = ""
     @State private var loadURL: URL?
     @State private var showPreview = false
+    @State private var showExamPreview = false
     @State private var toast: String?
 
     var body: some View {
@@ -258,6 +284,10 @@ struct WebImportView: View {
                 }
             }
             .safeAreaInset(edge: .top) { addressBar }
+            .sheet(isPresented: $showExamPreview) {
+                ExamImportView(raws: state.foundExams) { dismiss() }
+                    .environmentObject(model)
+            }
             .sheet(isPresented: $showPreview) {
                 ImportPreviewView(raws: state.found, source: state.source) { dismiss() }
                     .environmentObject(model)
@@ -293,8 +323,8 @@ struct WebImportView: View {
             Label("怎么导入", systemImage: "wand.and.stars").font(.title3.bold())
             Text("1. 在上面输入学校教务系统的网址并打开")
             Text("2. 正常登录（账号密码只在网页里输入，App 不保存）")
-            Text("3. 进入「个人课表查询 / 我的课表」，选好学年学期并查询")
-            Text("4. 识别到课程后，底部会出现「导入」按钮")
+            Text("3. 进入「个人课表查询」或「考试信息查询」，选好学年学期并查询")
+            Text("4. 识别到课程或考试后，底部会出现「导入」按钮")
             Text("支持正方、强智，以及大多数带「星期一…星期日」表头的课表页面。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
@@ -312,6 +342,16 @@ struct WebImportView: View {
                     .glassCapsule()
                     .transition(.opacity)
             }
+            if !state.foundExams.isEmpty {
+                Button { showExamPreview = true } label: {
+                    Label("识别到 \(state.foundExams.count) 场考试，导入", systemImage: "calendar.badge.exclamationmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .glassButtonStyle(prominent: true)
+                .controlSize(.large)
+                .tint(.white)
+                .foregroundStyle(.black)
+            }
             HStack(spacing: 10) {
                 Button { state.goBack() } label: {
                     Image(systemName: "chevron.left").frame(width: 22, height: 22)
@@ -322,11 +362,11 @@ struct WebImportView: View {
                 if state.found.isEmpty {
                     Button {
                         state.scrapeNow(manual: true) { n in
-                            withAnimation { toast = n > 0 ? nil : "这一页没找到课表，先打开课表页面再试" }
+                            withAnimation { toast = n > 0 ? nil : "这一页没找到课表或考试，先打开对应页面再试" }
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { toast = nil } }
                         }
                     } label: {
-                        Label("识别本页课表", systemImage: "text.viewfinder").frame(maxWidth: .infinity)
+                        Label("识别本页", systemImage: "text.viewfinder").frame(maxWidth: .infinity)
                     }
                     .glassButtonStyle()
                 } else {
@@ -342,12 +382,14 @@ struct WebImportView: View {
         .padding(.horizontal)
         .padding(.bottom, 8)
         .animation(.spring, value: state.found.count)
+        .animation(.spring, value: state.foundExams.count)
     }
 
     private func go() {
         guard let u = normalized(input) else { return }
         savedURL = u.absoluteString
         state.found = []
+        state.foundExams = []
         if loadURL == u { state.closePopups(); state.webView?.load(URLRequest(url: u)) } else { loadURL = u }
     }
 
@@ -440,5 +482,61 @@ struct ImportPreviewView: View {
         model.timetable = t
         dismiss()
         onDone()
+    }
+}
+
+
+struct ExamImportView: View {
+    @EnvironmentObject var model: TimetableModel
+    @Environment(\.dismiss) private var dismiss
+    let raws: [RawExam]
+    var onDone: () -> Void
+    @State private var skipPast = true
+
+    private var exams: [Exam] {
+        let all = Importer.toExams(raws)
+        return skipPast ? all.filter { $0.end > Date() } : all
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle("不导入已经考完的", isOn: $skipPast)
+                } footer: {
+                    Text("导入后会替换原来的考试安排。考试会画在课表对应的那天，并出现在「考试倒计时」小组件里。")
+                }
+                Section("\(exams.count) 场考试") {
+                    ForEach(exams) { e in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(e.name).bold()
+                                Spacer()
+                                Text(e.daysLeft <= 0 ? "今天" : "还有 \(e.daysLeft) 天")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(e.daysLeft <= 7 ? .red : .secondary)
+                            }
+                            Text(e.start.formatted(.dateTime.month().day().weekday()) + "  " + e.timeText)
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text("@" + e.location).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle("确认导入考试")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("导入") {
+                        model.timetable.exams = exams
+                        dismiss()
+                        onDone()
+                    }.bold()
+                }
+            }
+        }
     }
 }

@@ -63,6 +63,8 @@ struct ContentView: View {
                         .controlSize(.large)
                     }
 
+                    if !model.timetable.examList.isEmpty { examSection }
+
                     courseList
 
                     if !TimetableStore.isShared {
@@ -115,6 +117,38 @@ struct ContentView: View {
 
     private func shift(_ d: Int) {
         shownDate = Calendar.current.date(byAdding: .day, value: d, to: shownDate) ?? shownDate
+    }
+
+    private var examSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("考试安排（长按可删除）").font(.headline)
+            ForEach(model.timetable.examList) { e in
+                let past = e.end < Date()
+                HStack(spacing: 12) {
+                    VStack(spacing: 0) {
+                        Text(past ? "已考" : (e.daysLeft <= 0 ? "今天" : "\(e.daysLeft)"))
+                            .font(.system(size: past || e.daysLeft <= 0 ? 15 : 24, weight: .heavy).monospacedDigit())
+                        if !past && e.daysLeft > 0 { Text("天").font(.caption2) }
+                    }
+                    .frame(width: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.name).font(.body.bold())
+                        Text(e.start.formatted(.dateTime.month().day().weekday()) + "  " + e.timeText)
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("@" + e.location).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(12)
+                .opacity(past ? 0.45 : 1)
+                .glassCard(cornerRadius: 18, tint: !past && e.daysLeft <= 7 ? .white.opacity(0.18) : nil)
+                .contextMenu {
+                    Button("删除这场考试", role: .destructive) {
+                        model.timetable.exams?.removeAll { $0.id == e.id }
+                    }
+                }
+            }
+        }
     }
 
     private var courseList: some View {

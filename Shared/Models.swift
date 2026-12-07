@@ -21,6 +21,27 @@ struct Course: Codable, Identifiable, Hashable {
     }
 }
 
+struct Exam: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var name: String
+    var start: Date
+    var end: Date
+    var location: String
+    var teacher: String = ""
+    var kind: String = ""
+
+    var timeText: String {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        return f.string(from: start) + "–" + f.string(from: end)
+    }
+
+    /// 距离考试还有几天（按日历日算，今天 = 0）
+    var daysLeft: Int {
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: start)).day ?? 0
+    }
+}
+
 struct PeriodTime: Codable, Hashable, Identifiable {
     var index: Int
     var start: String   // "08:30"
@@ -41,6 +62,25 @@ struct Timetable: Codable {
     var totalWeeks: Int = 20
     var periods: [PeriodTime]
     var courses: [Course]
+    /// 考试（旧版本保存的数据里没有这个字段，所以是可选的）
+    var exams: [Exam]? = nil
+
+    var examList: [Exam] { (exams ?? []).sorted { $0.start < $1.start } }
+
+    func exams(on day: Date) -> [Exam] {
+        let cal = Calendar.current
+        return examList.filter { cal.isDate($0.start, inSameDayAs: day) }
+    }
+
+    /// 考试时间覆盖了哪几节课（用来在课表格子里画出来）
+    func periodSpan(of e: Exam) -> ClosedRange<Int>? {
+        let s = e.start.minutesOfDay, t = e.end.minutesOfDay
+        let hit = periods.filter { $0.startMinutes < t && $0.endMinutes > s && $0.endMinutes > 0 }.map(\.index)
+        guard let lo = hit.min(), let hi = hit.max() else { return nil }
+        return lo...hi
+    }
+
+    var nextExam: Exam? { examList.first { $0.end > Date() } }
 
     func weekNumber(for date: Date) -> Int? {
         guard let start = semesterStart else { return nil }

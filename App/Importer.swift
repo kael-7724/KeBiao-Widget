@@ -12,7 +12,72 @@ struct RawCourse: Codable, Hashable, Identifiable {
     var id: String { "\(name)|\(weekday)|\(start)-\(end)|\(weeks)|\(location)" }
 }
 
+/// 从教务系统抓到的一场考试
+struct RawExam: Codable, Hashable, Identifiable {
+    var name: String
+    var time: String      // "2026-12-15(14:00-16:00)"
+    var location: String
+    var teacher: String
+    var kind: String
+    var id: String { name + "|" + time }
+}
+
 enum Importer {
+
+    // MARK: 考试（正方：考试信息查询，字段 sjbh/kcmc、kssj、ksxq/cdxqmc、ksdd/cdmc、jsxx、ksmc）
+
+    static func parseExamJSON(_ text: String) -> [RawExam] {
+        guard let data = text.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = obj["items"] as? [[String: Any]] else { return [] }
+        return items.compactMap { examFrom(fields: $0.mapValues { v in
+            (v as? String) ?? (v as? NSNumber)?.stringValue ?? "" }) }
+    }
+
+    /// 按字段名取值（接口 JSON 和网页表格 aria-describedby 用的是同一套字段名）
+    static func examFrom(fields d: [String: String]) -> RawExam? {
+        func f(_ keys: String...) -> String {
+            for k in keys { if let v = d[k]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v } }
+            return ""
+        }
+        let time = f("kssj")
+        var name = f("kcmc", "sjbh")
+        guard !time.isEmpty, !name.isEmpty else { return nil }
+        // 去掉「(100000001)」这种课程号
+        if let r = name.range(of: #"\s*[(（][0-9A-Za-z]+[)）]\s*$"#, options: .regularExpression) { name.removeSubrange(r) }
+        let campus = f("ksxq", "cdxqmc", "xqmc_ks")
+        let room = f("ksdd", "cdmc")
+        let loc: String
+        if campus.isEmpty || room.hasPrefix(campus) { loc = room }
+        else if room.isEmpty { loc = campus }
+        else { loc = campus + " " + room }
+        let jsxx = f("jsxx", "jsxm")
+        let parts = jsxx.split(separator: "/").map(String.init)
+        let teacher = parts.count >= 2 ? parts[1] : jsxx
+        return RawExam(name: name, time: time, location: loc, teacher: teacher, kind: f("ksmc"))
+    }
+
+    /// "2026-12-15(14:00-16:00)" → (开始, 结束)
+    static func parseExamTime(_ s: String) -> (Date, Date)? {
+        let nums = s.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard nums.count >= 3 else { return nil }
+        var c = DateComponents(year: nums[0], month: nums[1], day: nums[2])
+        let cal = Calendar.current
+        c.hour = nums.count >= 5 ? nums[3] : 9; c.minute = nums.count >= 5 ? nums[4] : 0
+        guard let start = cal.date(from: c) else { return nil }
+        var e = c
+        if nums.count >= 7 { e.hour = nums[5]; e.minute = nums[6] } else { e.hour = (c.hour ?? 9) + 2 }
+        let end = cal.date(from: e) ?? start.addingTimeInterval(7200)
+        return (start, max(end, start))
+    }
+
+    static func toExams(_ raws: [RawExam]) -> [Exam] {
+        var seen = Set<String>()
+        return raws.compactMap { r in
+            guard seen.insert(r.id).inserted, let (s, e) = parseExamTime(r.time) else { return nil }
+            return Exam(name: r.name, start: s, end: e, location: r.location, teacher: r.teacher, kind: r.kind)
+        }.sorted { $0.start < $1.start }
+    }
 
     // MARK: 正方教务（新版）接口 JSON：{ "kbList": [ {kcmc, xm, cdmc, xqmc, xqj, jcs, zcd}, ... ] }
     static func parseZhengFangJSON(_ text: String) -> [RawCourse] {
@@ -106,7 +171,7 @@ enum ImportScripts {
     (function () {
       if (window.__kbHooked) return; window.__kbHooked = true;
       function send(t) {
-        try { if (typeof t === 'string' && t.indexOf('kbList') >= 0) window.webkit.messageHandlers.kb.postMessage(t); } catch (e) {}
+        try { if (typeof t === 'string' && (t.indexOf('kbList') >= 0 || t.indexOf('"kssj"') >= 0)) window.webkit.messageHandlers.kb.postMessage(t); } catch (e) {}
       }
       var os = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.send = function () {
@@ -122,6 +187,49 @@ enum ImportScripts {
           });
         };
       }
+    })();
+    """#
+
+    /// 读网页上的考试表格（正方 jqGrid：td 的 aria-describedby = 表格id_字段名；或普通表格按表头文字）
+    static let scrapeExams = #"""
+    (function () {
+      var out = [];
+      function txt(e) { return ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim(); }
+      function collect(d, acc) {
+        acc.push(d);
+        var fr = d.querySelectorAll('iframe,frame');
+        for (var i = 0; i < fr.length; i++) { try { var cd = fr[i].contentDocument; if (cd) collect(cd, acc); } catch (e) {} }
+        return acc;
+      }
+      var headMap = { '考试时间': 'kssj', '课程名称': 'kcmc', '课程': 'kcmc', '考试地点': 'ksdd', '地点': 'ksdd',
+                      '考试校区': 'ksxq', '校区': 'ksxq', '任课教师': 'jsxx', '考试名称': 'ksmc' };
+      collect(document, []).forEach(function (d) {
+        d.querySelectorAll('tr.jqgrow, tr[role="row"]').forEach(function (tr) {
+          var o = {};
+          tr.querySelectorAll('td[aria-describedby]').forEach(function (td) {
+            var k = td.getAttribute('aria-describedby').split('_').pop();
+            o[k] = td.getAttribute('title') || txt(td);
+          });
+          if (o.kssj) out.push(o);
+        });
+        if (out.length) return;
+        d.querySelectorAll('table').forEach(function (tb) {
+          var rows = tb.querySelectorAll('tr'); if (rows.length < 2) return;
+          var keys = []; var ok = false;
+          rows[0].querySelectorAll('th,td').forEach(function (h) {
+            var t = txt(h), k = '';
+            for (var name in headMap) { if (t.indexOf(name) >= 0) { k = headMap[name]; break; } }
+            if (k === 'kssj') ok = true; keys.push(k);
+          });
+          if (!ok) return;
+          for (var i = 1; i < rows.length; i++) {
+            var o = {};
+            rows[i].querySelectorAll('td').forEach(function (td, j) { if (keys[j] && !o[keys[j]]) o[keys[j]] = txt(td); });
+            if (o.kssj) out.push(o);
+          }
+        });
+      });
+      return JSON.stringify(out);
     })();
     """#
 

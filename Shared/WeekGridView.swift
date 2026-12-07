@@ -53,6 +53,22 @@ struct WeekGridView: View {
                         }
                     }
                 }
+
+                // 考试（画在课程上面）
+                ForEach(Array(days.enumerated()), id: \.offset) { col, day in
+                    ForEach(timetable.exams(on: day)) { ex in
+                        if let span = timetable.periodSpan(of: ex) {
+                            let s = max(span.lowerBound, periodRange.lowerBound)
+                            let e = min(span.upperBound, periodRange.upperBound)
+                            if s <= e {
+                                ExamBlock(exam: ex, compact: rowH < 40, accented: renderingMode == .accented)
+                                    .frame(width: colW - 6, height: CGFloat(e - s + 1) * rowH - 6)
+                                    .offset(x: labelW + CGFloat(col) * colW + 3,
+                                            y: headerH + CGFloat(s - periodRange.lowerBound) * rowH + 3)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -151,5 +167,41 @@ struct CardBackground: View {
     var body: some View {
         LinearGradient(colors: [Color(white: 0.13), Color(white: 0.07)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
+
+/// 考试色块：黑白反色，一眼和普通课区分开
+struct ExamBlock: View {
+    let exam: Exam
+    var compact: Bool = false
+    var accented: Bool = false
+
+    var body: some View {
+        let fg: Color = accented ? .white : .black
+        ZStack {
+            if accented {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.white.opacity(0.4)).widgetAccentable()
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white)
+            }
+            VStack(spacing: 2) {
+                Text("考试")
+                    .font(.system(size: compact ? 8 : 9, weight: .heavy))
+                    .foregroundStyle(accented ? Color.black : Color.white)
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(fg, in: Capsule())
+                Text(exam.name).font(.system(size: compact ? 10 : 12, weight: .bold))
+                Text(exam.timeText).font(.system(size: compact ? 8 : 10, weight: .semibold).monospacedDigit())
+                if !exam.location.isEmpty {
+                    Text("@" + exam.location).font(.system(size: compact ? 8 : 10, weight: .semibold))
+                }
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(fg)
+            .minimumScaleFactor(0.55)
+            .padding(3)
+        }
     }
 }
