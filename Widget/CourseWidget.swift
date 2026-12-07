@@ -5,11 +5,12 @@ import AppIntents
 // MARK: - 配置：显示哪个时段
 
 enum DaySection: String, AppEnum {
-    case auto, morning, afternoon, evening
+    case auto, allDay, morning, afternoon, evening
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "时段"
     static var caseDisplayRepresentations: [DaySection: DisplayRepresentation] = [
         .auto: "自动（按当前时间）",
+        .allDay: "全天（一块放下所有节次）",
         .morning: "上午 1–4 节",
         .afternoon: "下午 5–8 节",
         .evening: "晚上 9 节以后",
@@ -18,6 +19,7 @@ enum DaySection: String, AppEnum {
     func range(for t: Timetable, at date: Date) -> ClosedRange<Int> {
         let maxP = max(t.periods.map(\.index).max() ?? 12, 9)
         switch self {
+        case .allDay: return 1...max(t.periods.map(\.index).max() ?? 11, 1)
         case .morning: return 1...4
         case .afternoon: return 5...8
         case .evening: return 9...maxP
@@ -114,7 +116,7 @@ struct WeekWidget: Widget {
         }
         .configurationDisplayName("周课表")
         .description("一周课表，可选上午 / 下午 / 晚上，长按小组件编辑")
-        .supportedFamilies([.systemLarge])
+        .supportedFamilies([.systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
     }
 }

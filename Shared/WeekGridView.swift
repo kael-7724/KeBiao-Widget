@@ -25,17 +25,18 @@ struct WeekGridView: View {
     var body: some View {
         GeometryReader { geo in
             let labelW = max(38, geo.size.width * 0.115)
-            let headerH = max(34, geo.size.height * 0.13)
+            let dense = periodRange.count > 6
+            let headerH = dense ? max(28, geo.size.height * 0.075) : max(34, geo.size.height * 0.13)
             let colW = (geo.size.width - labelW) / 7
             let rows = max(periodRange.count, 1)
             let rowH = (geo.size.height - headerH) / CGFloat(rows)
             let week = timetable.weekNumber(for: date)
 
             ZStack(alignment: .topLeading) {
-                header(labelW: labelW, colW: colW, headerH: headerH)
+                header(labelW: labelW, colW: colW, headerH: headerH, dense: dense)
 
                 ForEach(Array(periodRange), id: \.self) { p in
-                    periodLabel(p)
+                    periodLabel(p, dense: dense)
                         .frame(width: labelW, height: rowH)
                         .offset(x: 0, y: headerH + CGFloat(p - periodRange.lowerBound) * rowH)
                 }
@@ -45,7 +46,7 @@ struct WeekGridView: View {
                         let s = max(c.startPeriod, periodRange.lowerBound)
                         let e = min(c.endPeriod, periodRange.upperBound)
                         if s <= e {
-                            CourseBlock(course: c, compact: rowH < 40, glass: glassBlocks,
+                            CourseBlock(course: c, compact: rowH < 40, tiny: rowH < 36, glass: glassBlocks,
                                         accented: renderingMode == .accented)
                                 .frame(width: colW - 6, height: CGFloat(e - s + 1) * rowH - 6)
                                 .offset(x: labelW + CGFloat(col) * colW + 3,
@@ -61,7 +62,7 @@ struct WeekGridView: View {
                         let r1 = rowPosition(ex.end.minutesOfDay)
                         if r1 - r0 > 0.01 {
                             let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
-                            ExamBlock(exam: ex, compact: h < 70, accented: renderingMode == .accented)
+                            ExamBlock(exam: ex, compact: h < 70, tiny: h < 45, accented: renderingMode == .accented)
                                 .frame(width: colW - 6, height: h)
                                 .offset(x: labelW + CGFloat(col) * colW + 3,
                                         y: headerH + CGFloat(r0) * rowH + 1)
@@ -88,23 +89,23 @@ struct WeekGridView: View {
     }
 
     @ViewBuilder
-    private func header(labelW: CGFloat, colW: CGFloat, headerH: CGFloat) -> some View {
+    private func header(labelW: CGFloat, colW: CGFloat, headerH: CGFloat, dense: Bool) -> some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 Text("\(cal.component(.month, from: date))")
                 Text("月")
             }
-            .font(.system(size: 13, weight: .bold))
+            .font(.system(size: dense ? 11 : 13, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: labelW)
 
             ForEach(Array(days.enumerated()), id: \.offset) { i, d in
                 let isToday = highlightToday && cal.isDateInToday(d)
-                VStack(spacing: 1) {
+                VStack(spacing: dense ? 0 : 1) {
                     Text(weekdayChars[i])
                     Text("\(cal.component(.day, from: d))")
                 }
-                .font(.system(size: 13, weight: isToday ? .heavy : .regular))
+                .font(.system(size: dense ? 11 : 13, weight: isToday ? .heavy : .regular))
                 .foregroundStyle(isToday ? Color.white : Color.white.opacity(0.55))
                 .widgetAccentable(isToday)
                 .frame(width: colW)
@@ -113,14 +114,14 @@ struct WeekGridView: View {
         .frame(height: headerH)
     }
 
-    private func periodLabel(_ p: Int) -> some View {
-        VStack(spacing: 1) {
+    private func periodLabel(_ p: Int, dense: Bool) -> some View {
+        VStack(spacing: dense ? 0 : 1) {
             Text("\(p)")
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: dense ? 12 : 17, weight: .bold))
                 .foregroundStyle(.white)
             if let t = timetable.period(p) {
                 Text(t.start)
-                Text(t.end)
+                if !dense { Text(t.end) }
             }
         }
         .font(.system(size: 9, weight: .medium).monospacedDigit())
@@ -131,9 +132,17 @@ struct WeekGridView: View {
 struct CourseBlock: View {
     let course: Course
     var compact: Bool = false
+    /// 一块小组件放下全天 11 节时，每节很矮：只显示课名和地点
+    var tiny: Bool = false
     var glass: Bool = false
     /// 小组件处于「着色 / 透明」（iOS 26 液态玻璃主屏）模式
     var accented: Bool = false
+
+    /// 「主校区 A101」→「A101」
+    private var shortLocation: String {
+        let parts = course.location.split(separator: " ")
+        return parts.count > 1 ? parts.dropFirst().joined(separator: " ") : course.location
+    }
 
     var body: some View {
         let base = Color(hex: course.colorHex)
@@ -150,26 +159,26 @@ struct CourseBlock: View {
             }
             Capsule()
                 .fill(Color.white.opacity(0.25))
-                .frame(height: 3)
+                .frame(height: tiny ? 2 : 3)
                 .padding(.horizontal, 5)
-                .padding(.top, 4)
-            VStack(spacing: 2) {
+                .padding(.top, tiny ? 3 : 4)
+            VStack(spacing: tiny ? 1 : 2) {
                 Text(course.name)
-                    .font(.system(size: compact ? 10 : 12, weight: .bold))
-                if !course.teacher.isEmpty {
+                    .font(.system(size: tiny ? 9 : (compact ? 10 : 12), weight: .bold))
+                if !tiny && !course.teacher.isEmpty {
                     Text(course.teacher)
                         .font(.system(size: compact ? 9 : 11, weight: .semibold))
                 }
                 if !course.location.isEmpty {
-                    Text("@" + course.location)
-                        .font(.system(size: compact ? 9 : 11, weight: .semibold))
+                    Text("@" + (tiny ? shortLocation : course.location))
+                        .font(.system(size: tiny ? 8 : (compact ? 9 : 11), weight: .semibold))
                 }
             }
             .multilineTextAlignment(.center)
             .foregroundStyle(.white)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(tiny ? 0.5 : 0.6)
             .padding(.horizontal, 2)
-            .padding(.top, 10)
+            .padding(.top, tiny ? 6 : 10)
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -189,6 +198,7 @@ struct CardBackground: View {
 struct ExamBlock: View {
     let exam: Exam
     var compact: Bool = false
+    var tiny: Bool = false
     var accented: Bool = false
 
     var body: some View {
@@ -208,7 +218,7 @@ struct ExamBlock: View {
                     .background(fg, in: Capsule())
                 Text(exam.name).font(.system(size: compact ? 10 : 12, weight: .bold))
                 Text(exam.timeText).font(.system(size: compact ? 8 : 10, weight: .semibold).monospacedDigit())
-                if !exam.location.isEmpty {
+                if !tiny && !exam.location.isEmpty {
                     Text("@" + exam.location).font(.system(size: compact ? 8 : 10, weight: .semibold))
                 }
             }
