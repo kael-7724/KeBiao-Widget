@@ -8,7 +8,36 @@ import WebKit
     @Published var loading = false
     @Published var canGoBack = false
     @Published var currentURL = ""
-    weak var webView: WKWebView?
+    @Published var tabCount = 1
+
+    /// 第 0 个是主页面，后面是网页用 window.open / target=_blank 打开的「新标签页」
+    var tabs: [WKWebView] = []
+    weak var container: UIView?
+    var webView: WKWebView? { tabs.last }
+
+    func refresh() {
+        tabCount = max(tabs.count, 1)
+        canGoBack = (webView?.canGoBack ?? false) || tabs.count > 1
+        currentURL = webView?.url?.absoluteString ?? ""
+    }
+
+    func goBack() {
+        if let wv = webView, wv.canGoBack { wv.goBack() }
+        else if tabs.count > 1 { close(tabs[tabs.count - 1]) }
+        refresh()
+    }
+
+    func close(_ wv: WKWebView) {
+        guard tabs.count > 1, let i = tabs.firstIndex(of: wv), i > 0 else { return }
+        wv.stopLoading()
+        wv.removeFromSuperview()
+        tabs.remove(at: i)
+        refresh()
+    }
+
+    func closePopups() {
+        while tabs.count > 1 { close(tabs[tabs.count - 1]) }
+    }
 
     func offer(_ raws: [RawCourse], from src: String) {
         guard !raws.isEmpty else { return }
@@ -20,15 +49,21 @@ import WebKit
     }
 
     func scrapeNow(manual: Bool = false, completion: ((Int) -> Void)? = nil) {
-        webView?.evaluateJavaScript(ImportScripts.scrape) { [weak self] result, _ in
-            guard let self else { return }
-            var n = 0
-            if let s = result as? String, let d = s.data(using: .utf8),
-               let raws = try? JSONDecoder().decode([RawCourse].self, from: d) {
-                n = raws.count
-                self.offer(raws, from: "网页表格")
+        // 所有标签页都读一遍，从最上面的开始
+        let pages = Array(tabs.reversed())
+        guard !pages.isEmpty else { completion?(0); return }
+        var total = 0, pending = pages.count
+        for wv in pages {
+            wv.evaluateJavaScript(ImportScripts.scrape) { [weak self] result, _ in
+                guard let self else { return }
+                if let s = result as? String, let d = s.data(using: .utf8),
+                   let raws = try? JSONDecoder().decode([RawCourse].self, from: d) {
+                    total += raws.count
+                    self.offer(raws, from: "网页表格")
+                }
+                pending -= 1
+                if pending == 0 { completion?(total) }
             }
-            completion?(n)
         }
     }
 }
@@ -42,42 +77,107 @@ struct JWWebView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(state: state) }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .black
         let ucc = WKUserContentController()
         ucc.addUserScript(WKUserScript(source: ImportScripts.hook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         ucc.add(WeakHandler(context.coordinator), name: "kb")
         let cfg = WKWebViewConfiguration()
         cfg.userContentController = ucc
         cfg.websiteDataStore = .default() // 保留登录状态
-        let wv = WKWebView(frame: .zero, configuration: cfg)
-        wv.navigationDelegate = context.coordinator
-        wv.allowsBackForwardNavigationGestures = true
-        wv.customUserAgent = desktop ? desktopUA : nil
-        wv.isOpaque = false
-        wv.backgroundColor = .black
-        state.webView = wv
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
+        let wv = context.coordinator.setUp(WKWebView(frame: container.bounds, configuration: cfg), desktop: desktop)
+        container.addSubview(wv)
+        state.container = container
+        state.tabs = [wv]
         if let url { wv.load(URLRequest(url: url)) }
         context.coordinator.lastURL = url
-        return wv
+        return container
     }
 
-    func updateUIView(_ wv: WKWebView, context: Context) {
+    func updateUIView(_ container: UIView, context: Context) {
         let ua = desktop ? desktopUA : nil
-        if wv.customUserAgent != ua { wv.customUserAgent = ua; wv.reload() }
+        context.coordinator.desktop = desktop
+        for wv in state.tabs where wv.customUserAgent != ua { wv.customUserAgent = ua; wv.reload() }
         if let url, url != context.coordinator.lastURL {
             context.coordinator.lastURL = url
-            wv.load(URLRequest(url: url))
+            let state = self.state
+            DispatchQueue.main.async {
+                state.closePopups()
+                state.tabs.first?.load(URLRequest(url: url))
+            }
         }
     }
 
-    static func dismantleUIView(_ wv: WKWebView, coordinator: Coordinator) {
-        wv.configuration.userContentController.removeScriptMessageHandler(forName: "kb")
+    static func dismantleUIView(_ container: UIView, coordinator: Coordinator) {
+        coordinator.state.tabs.first?.configuration.userContentController.removeScriptMessageHandler(forName: "kb")
     }
 
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         let state: WebState
         var lastURL: URL?
+        var desktop = true
         init(state: WebState) { self.state = state }
+
+        func setUp(_ wv: WKWebView, desktop: Bool) -> WKWebView {
+            self.desktop = desktop
+            wv.navigationDelegate = self
+            wv.uiDelegate = self
+            wv.allowsBackForwardNavigationGestures = true
+            wv.customUserAgent = desktop ? desktopUA : nil
+            wv.isOpaque = false
+            wv.backgroundColor = .black
+            wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            return wv
+        }
+
+        // MARK: 新标签页（window.open / target=_blank）
+
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            guard let container = state.container else {
+                webView.load(navigationAction.request)
+                return nil
+            }
+            // 必须用系统传进来的 configuration，这样登录 Cookie、注入脚本、window.opener 都保留
+            let popup = setUp(WKWebView(frame: container.bounds, configuration: configuration), desktop: desktop)
+            container.addSubview(popup)
+            state.tabs.append(popup)
+            state.refresh()
+            return popup
+        }
+
+        func webViewDidClose(_ webView: WKWebView) {
+            state.close(webView)
+        }
+
+        // MARK: 网页弹窗（alert / confirm）
+
+        private var presenter: UIViewController? {
+            var vc = state.container?.window?.rootViewController
+            while let p = vc?.presentedViewController { vc = p }
+            return vc
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
+            guard let p = presenter else { completionHandler(); return }
+            let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "好", style: .default) { _ in completionHandler() })
+            p.present(a, animated: true)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
+            guard let p = presenter else { completionHandler(true); return }
+            let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completionHandler(false) })
+            a.addAction(UIAlertAction(title: "确定", style: .default) { _ in completionHandler(true) })
+            p.present(a, animated: true)
+        }
+
+        // MARK: 识别
 
         func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let text = message.body as? String else { return }
@@ -90,23 +190,18 @@ struct JWWebView: UIViewRepresentable {
         }
         func webView(_ wv: WKWebView, didFinish navigation: WKNavigation!) {
             state.loading = false
-            state.canGoBack = wv.canGoBack
-            state.currentURL = wv.url?.absoluteString ?? ""
+            state.refresh()
             // 课表常常是加载完再用 JS 画出来的，稍等一下再读
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.state.scrapeNow() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { self.state.scrapeNow() }
         }
         func webView(_ wv: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             state.loading = false
+            state.refresh()
         }
         func webView(_ wv: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             state.loading = false
-        }
-        /// 教务系统喜欢 target=_blank 开新窗口，直接在当前页打开
-        func webView(_ wv: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            if action.targetFrame == nil { wv.load(action.request) }
-            decisionHandler(.allow)
+            state.refresh()
         }
     }
 }
@@ -151,6 +246,11 @@ struct WebImportView: View {
                     Menu {
                         Toggle("电脑版网页", isOn: $desktop)
                         Button("刷新") { state.webView?.reload() }
+                        if state.tabCount > 1 {
+                            Button("关闭当前标签页（共 \(state.tabCount) 个）") {
+                                if let wv = state.webView { state.close(wv) }
+                            }
+                        }
                         if !state.currentURL.isEmpty {
                             Button("把当前页设为默认") { savedURL = state.currentURL }
                         }
@@ -213,7 +313,7 @@ struct WebImportView: View {
                     .transition(.opacity)
             }
             HStack(spacing: 10) {
-                Button { state.webView?.goBack() } label: {
+                Button { state.goBack() } label: {
                     Image(systemName: "chevron.left").frame(width: 22, height: 22)
                 }
                 .glassButtonStyle()
@@ -248,7 +348,7 @@ struct WebImportView: View {
         guard let u = normalized(input) else { return }
         savedURL = u.absoluteString
         state.found = []
-        if loadURL == u { state.webView?.load(URLRequest(url: u)) } else { loadURL = u }
+        if loadURL == u { state.closePopups(); state.webView?.load(URLRequest(url: u)) } else { loadURL = u }
     }
 
     private func normalized(_ s: String) -> URL? {
