@@ -1,0 +1,344 @@
+import SwiftUI
+import WebKit
+
+/// 内置浏览器：登录教务系统 → 打开「我的课表」→ 自动识别 → 导入
+@MainActor final class WebState: ObservableObject {
+    @Published var found: [RawCourse] = []
+    @Published var source = ""
+    @Published var loading = false
+    @Published var canGoBack = false
+    @Published var currentURL = ""
+    weak var webView: WKWebView?
+
+    func offer(_ raws: [RawCourse], from src: String) {
+        guard !raws.isEmpty else { return }
+        // 接口数据比网页表格更完整，优先保留
+        if found.isEmpty || src == "教务接口" || raws.count > found.count {
+            found = raws
+            source = src
+        }
+    }
+
+    func scrapeNow(manual: Bool = false, completion: ((Int) -> Void)? = nil) {
+        webView?.evaluateJavaScript(ImportScripts.scrape) { [weak self] result, _ in
+            guard let self else { return }
+            var n = 0
+            if let s = result as? String, let d = s.data(using: .utf8),
+               let raws = try? JSONDecoder().decode([RawCourse].self, from: d) {
+                n = raws.count
+                self.offer(raws, from: "网页表格")
+            }
+            completion?(n)
+        }
+    }
+}
+
+private let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+
+struct JWWebView: UIViewRepresentable {
+    @ObservedObject var state: WebState
+    let url: URL?
+    let desktop: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(state: state) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let ucc = WKUserContentController()
+        ucc.addUserScript(WKUserScript(source: ImportScripts.hook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        ucc.add(WeakHandler(context.coordinator), name: "kb")
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController = ucc
+        cfg.websiteDataStore = .default() // 保留登录状态
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.navigationDelegate = context.coordinator
+        wv.allowsBackForwardNavigationGestures = true
+        wv.customUserAgent = desktop ? desktopUA : nil
+        wv.isOpaque = false
+        wv.backgroundColor = .black
+        state.webView = wv
+        if let url { wv.load(URLRequest(url: url)) }
+        context.coordinator.lastURL = url
+        return wv
+    }
+
+    func updateUIView(_ wv: WKWebView, context: Context) {
+        let ua = desktop ? desktopUA : nil
+        if wv.customUserAgent != ua { wv.customUserAgent = ua; wv.reload() }
+        if let url, url != context.coordinator.lastURL {
+            context.coordinator.lastURL = url
+            wv.load(URLRequest(url: url))
+        }
+    }
+
+    static func dismantleUIView(_ wv: WKWebView, coordinator: Coordinator) {
+        wv.configuration.userContentController.removeScriptMessageHandler(forName: "kb")
+    }
+
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        let state: WebState
+        var lastURL: URL?
+        init(state: WebState) { self.state = state }
+
+        func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let text = message.body as? String else { return }
+            let raws = Importer.parseZhengFangJSON(text)
+            DispatchQueue.main.async { self.state.offer(raws, from: "教务接口") }
+        }
+
+        func webView(_ wv: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            state.loading = true
+        }
+        func webView(_ wv: WKWebView, didFinish navigation: WKNavigation!) {
+            state.loading = false
+            state.canGoBack = wv.canGoBack
+            state.currentURL = wv.url?.absoluteString ?? ""
+            // 课表常常是加载完再用 JS 画出来的，稍等一下再读
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.state.scrapeNow() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { self.state.scrapeNow() }
+        }
+        func webView(_ wv: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            state.loading = false
+        }
+        func webView(_ wv: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            state.loading = false
+        }
+        /// 教务系统喜欢 target=_blank 开新窗口，直接在当前页打开
+        func webView(_ wv: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+            if action.targetFrame == nil { wv.load(action.request) }
+            decisionHandler(.allow)
+        }
+    }
+}
+
+/// 避免 WKUserContentController 强引用造成循环
+@MainActor final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ t: WKScriptMessageHandler) { target = t }
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(ucc, didReceive: message)
+    }
+}
+
+struct WebImportView: View {
+    @EnvironmentObject var model: TimetableModel
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("jwURL") private var savedURL = ""
+    @AppStorage("jwDesktop") private var desktop = true
+    @StateObject private var state = WebState()
+    @State private var input = ""
+    @State private var loadURL: URL?
+    @State private var showPreview = false
+    @State private var toast: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                if loadURL != nil {
+                    JWWebView(state: state, url: loadURL, desktop: desktop)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    guide
+                }
+                bottomBar
+            }
+            .background(AppBackground())
+            .navigationTitle("从教务系统导入")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Toggle("电脑版网页", isOn: $desktop)
+                        Button("刷新") { state.webView?.reload() }
+                        if !state.currentURL.isEmpty {
+                            Button("把当前页设为默认") { savedURL = state.currentURL }
+                        }
+                    } label: { Image(systemName: "ellipsis") }
+                }
+            }
+            .safeAreaInset(edge: .top) { addressBar }
+            .sheet(isPresented: $showPreview) {
+                ImportPreviewView(raws: state.found, source: state.source) { dismiss() }
+                    .environmentObject(model)
+            }
+            .onAppear {
+                input = savedURL
+                if let u = normalized(savedURL) { loadURL = u }
+            }
+        }
+    }
+
+    private var addressBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: state.loading ? "hourglass" : "globe")
+                .foregroundStyle(.secondary)
+            TextField("教务系统网址，如 jwxt.xxx.edu.cn", text: $input)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit(go)
+            if !input.isEmpty {
+                Button(action: go) { Image(systemName: "arrow.right.circle.fill") }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .glassCapsule()
+        .padding(.horizontal).padding(.bottom, 6)
+    }
+
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("怎么导入", systemImage: "wand.and.stars").font(.title3.bold())
+            Text("1. 在上面输入学校教务系统的网址并打开")
+            Text("2. 正常登录（账号密码只在网页里输入，App 不保存）")
+            Text("3. 进入「个人课表查询 / 我的课表」，选好学年学期并查询")
+            Text("4. 识别到课程后，底部会出现「导入」按钮")
+            Text("支持正方、强智，以及大多数带「星期一…星期日」表头的课表页面。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .glassCard(cornerRadius: 26)
+        .padding()
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            if let toast {
+                Text(toast).font(.footnote)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassCapsule()
+                    .transition(.opacity)
+            }
+            HStack(spacing: 10) {
+                Button { state.webView?.goBack() } label: {
+                    Image(systemName: "chevron.left").frame(width: 22, height: 22)
+                }
+                .glassButtonStyle()
+                .disabled(!state.canGoBack)
+
+                if state.found.isEmpty {
+                    Button {
+                        state.scrapeNow(manual: true) { n in
+                            withAnimation { toast = n > 0 ? nil : "这一页没找到课表，先打开课表页面再试" }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { toast = nil } }
+                        }
+                    } label: {
+                        Label("识别本页课表", systemImage: "text.viewfinder").frame(maxWidth: .infinity)
+                    }
+                    .glassButtonStyle()
+                } else {
+                    Button { showPreview = true } label: {
+                        Label("识别到 \(Set(state.found.map(\.name)).count) 门课，导入", systemImage: "square.and.arrow.down")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .glassButtonStyle(prominent: true)
+                }
+            }
+            .controlSize(.large)
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 8)
+        .animation(.spring, value: state.found.count)
+    }
+
+    private func go() {
+        guard let u = normalized(input) else { return }
+        savedURL = u.absoluteString
+        state.found = []
+        if loadURL == u { state.webView?.load(URLRequest(url: u)) } else { loadURL = u }
+    }
+
+    private func normalized(_ s: String) -> URL? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        return URL(string: t.contains("://") ? t : "https://" + t)
+    }
+}
+
+struct ImportPreviewView: View {
+    @EnvironmentObject var model: TimetableModel
+    @Environment(\.dismiss) private var dismiss
+    let raws: [RawCourse]
+    let source: String
+    var onDone: () -> Void
+
+    @State private var replace = true
+    @State private var setWeek = true
+    @State private var currentWeek = 14
+
+    private var courses: [Course] { Importer.toCourses(raws, existing: model.timetable.courses) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("导入方式", selection: $replace) {
+                        Text("替换现有课表").tag(true)
+                        Text("追加").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("设置当前周次", isOn: $setWeek)
+                    if setWeek {
+                        Stepper("今天是第 \(currentWeek) 周", value: $currentWeek, in: 1...30)
+                    }
+                } footer: {
+                    Text("来源：\(source)。设置周次后，单双周、前后半学期的课会只在对应的周显示。")
+                }
+
+                ForEach(1...7, id: \.self) { wd in
+                    let day = courses.filter { $0.weekday == wd }.sorted { $0.startPeriod < $1.startPeriod }
+                    if !day.isEmpty {
+                        Section(weekdayNames[wd]) {
+                            ForEach(day) { c in
+                                HStack(spacing: 10) {
+                                    RoundedRectangle(cornerRadius: 3).fill(Color(hex: c.colorHex)).frame(width: 5)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(c.name).bold()
+                                        Text("第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                        if !c.weeks.isEmpty {
+                                            Text("第 \(weeksText(c.weeks)) 周").font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle("确认导入 \(courses.count) 条")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("导入", action: doImport).bold() }
+            }
+            .onAppear {
+                if let w = model.timetable.weekNumber(for: Date()), (1...30).contains(w) { currentWeek = w }
+            }
+        }
+    }
+
+    private func doImport() {
+        var t = model.timetable
+        t.courses = replace ? courses : t.courses + courses
+        // 节次不够就自动补上
+        let maxEnd = courses.map(\.endPeriod).max() ?? 0
+        var n = (t.periods.map(\.index).max() ?? 0)
+        while n < maxEnd { n += 1; t.periods.append(.init(index: n, start: "--:--", end: "--:--")) }
+        if let maxW = courses.flatMap(\.weeks).max() { t.totalWeeks = max(t.totalWeeks, maxW) }
+        if setWeek {
+            let cal = Calendar.mondayFirst
+            let today = cal.startOfDay(for: Date())
+            let thisMonday = cal.date(byAdding: .day, value: -(today.isoWeekday - 1), to: today)!
+            t.semesterStart = cal.date(byAdding: .day, value: -7 * (currentWeek - 1), to: thisMonday)
+        }
+        model.timetable = t
+        dismiss()
+        onDone()
+    }
+}

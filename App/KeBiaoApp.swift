@@ -1,0 +1,176 @@
+import SwiftUI
+import WidgetKit
+
+@main
+struct KeBiaoApp: App {
+    @StateObject private var model = TimetableModel()
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(model)
+                .preferredColorScheme(.dark)
+        }
+    }
+}
+
+final class TimetableModel: ObservableObject {
+    @Published var timetable: Timetable {
+        didSet {
+            TimetableStore.save(timetable)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+    init() { timetable = TimetableStore.load() }
+
+    var maxPeriod: Int { timetable.periods.map(\.index).max() ?? 12 }
+
+    func upsert(_ c: Course) {
+        if let i = timetable.courses.firstIndex(where: { $0.id == c.id }) {
+            timetable.courses[i] = c
+        } else {
+            timetable.courses.append(c)
+        }
+    }
+    func delete(_ c: Course) { timetable.courses.removeAll { $0.id == c.id } }
+}
+
+let weekdayNames = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+struct ContentView: View {
+    @EnvironmentObject var model: TimetableModel
+    @State private var shownDate = Date()
+    @State private var editing: Course?
+    @State private var showSettings = false
+    @State private var showImport = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    weekBar
+                    WeekGridView(timetable: model.timetable, date: shownDate,
+                                 periodRange: 1...model.maxPeriod, glassBlocks: true)
+                        .frame(height: CGFloat(model.maxPeriod) * 64 + 44)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 4)
+                        .glassCard(cornerRadius: 28)
+
+                    if model.timetable.courses.isEmpty || model.timetable.courses.count <= 3 {
+                        Button { showImport = true } label: {
+                            Label("从教务系统一键导入课表", systemImage: "globe").frame(maxWidth: .infinity)
+                        }
+                        .glassButtonStyle(prominent: true)
+                        .controlSize(.large)
+                    }
+
+                    courseList
+
+                    if !TimetableStore.isShared {
+                        Text("提示：当前签名没有 App Group，小组件会显示内置课表，App 里的修改不会同步到小组件。")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
+                }
+                .padding()
+            }
+            .background(AppBackground())
+            .navigationTitle("课表")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showImport = true } label: { Image(systemName: "square.and.arrow.down.on.square") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        editing = Course(name: "", teacher: "", location: "", weekday: 1,
+                                         startPeriod: 1, endPeriod: 2,
+                                         colorHex: Palette.colors.randomElement()!)
+                    } label: { Image(systemName: "plus") }
+                }
+            }
+            .sheet(item: $editing) { c in EditCourseView(course: c).environmentObject(model) }
+            .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
+            .fullScreenCover(isPresented: $showImport) { WebImportView().environmentObject(model) }
+        }
+    }
+
+    private var weekBar: some View {
+        let week = model.timetable.weekNumber(for: shownDate)
+        return HStack {
+            Button { shift(-7) } label: { Image(systemName: "chevron.left") }
+            Spacer()
+            VStack(spacing: 2) {
+                Text(week.map { "第 \($0) 周" } ?? "本周")
+                    .font(.headline)
+                Button("回到今天") { shownDate = Date() }
+                    .font(.caption)
+            }
+            Spacer()
+            Button { shift(7) } label: { Image(systemName: "chevron.right") }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .glassCapsule()
+    }
+
+    private func shift(_ d: Int) {
+        shownDate = Calendar.current.date(byAdding: .day, value: d, to: shownDate) ?? shownDate
+    }
+
+    private var courseList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("全部课程（点按编辑）").font(.headline)
+            ForEach(model.timetable.courses.sorted {
+                ($0.weekday, $0.startPeriod) < ($1.weekday, $1.startPeriod)
+            }) { c in
+                Button { editing = c } label: {
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 3).fill(Color(hex: c.colorHex)).frame(width: 6)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(c.name).font(.body.bold())
+                            Text("\(weekdayNames[c.weekday]) 第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !c.weeks.isEmpty {
+                                Text("周次：" + weeksText(c.weeks)).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    .padding(12)
+                    .glassCard(cornerRadius: 18, interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// [1,2,3,5,7] -> "1-3, 5, 7"
+func weeksText(_ w: [Int]) -> String {
+    let s = Array(Set(w)).sorted()
+    var parts: [String] = []
+    var i = 0
+    while i < s.count {
+        var j = i
+        while j + 1 < s.count && s[j + 1] == s[j] + 1 { j += 1 }
+        parts.append(i == j ? "\(s[i])" : "\(s[i])-\(s[j])")
+        i = j + 1
+    }
+    return parts.joined(separator: ", ")
+}
+
+/// "1-8, 10, 12-16" -> [1...8, 10, 12...16]
+func parseWeeks(_ text: String) -> [Int] {
+    var out: [Int] = []
+    let normalized = text.replacingOccurrences(of: "，", with: ",")
+        .replacingOccurrences(of: "－", with: "-")
+        .replacingOccurrences(of: "—", with: "-")
+    for part in normalized.split(separator: ",") {
+        let p = part.trimmingCharacters(in: .whitespaces)
+        let r = p.split(separator: "-").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        if r.count == 2, r[0] <= r[1] { out += Array(r[0]...r[1]) }
+        else if r.count == 1 { out.append(r[0]) }
+    }
+    return Array(Set(out)).sorted()
+}
