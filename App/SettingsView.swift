@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct SettingsView: View {
     @EnvironmentObject var model: TimetableModel
@@ -7,6 +8,28 @@ struct SettingsView: View {
     @State private var startDate = Date()
     @State private var jsonText = ""
     @State private var importError = false
+    @State private var copied = false
+
+    /// 小组件能不能读到 App 改的数据
+    @ViewBuilder private var widgetStatus: some View {
+        let groups = TimetableStore.accessibleContainers.map(\.group)
+        let hb = TimetableStore.lastWidgetHeartbeat()
+        VStack(alignment: .leading, spacing: 4) {
+            if groups.isEmpty {
+                Label("签名里没有 App Group：小组件读不到 App 的修改，只能显示内置课表。签名时请开启 App Group（或用带 App Group 的描述文件）。",
+                      systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            } else if let hb {
+                Label("小组件已连接（上次刷新 \(hb.date.formatted(date: .omitted, time: .shortened))）",
+                      systemImage: "checkmark.circle").foregroundStyle(.green)
+            } else {
+                Label("App 已写入共享区，但还没收到小组件的回应。先把小组件加到负一屏，再点「刷新小组件」，回到这里看看。如果一直这样，说明签名时 App 和小组件被分到了不同的 Group。",
+                      systemImage: "questionmark.circle").foregroundStyle(.yellow)
+            }
+            Text("App Group：" + (groups.isEmpty ? "无" : groups.joined(separator: ", ")))
+                .foregroundStyle(.secondary)
+        }
+        .font(.footnote)
+    }
 
     var body: some View {
         NavigationStack {
@@ -42,8 +65,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button("复制当前课表 JSON") {
+                    Button {
                         UIPasteboard.general.string = TimetableStore.exportJSON(model.timetable)
+                        withAnimation { copied = true }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { copied = false } }
+                    } label: {
+                        Label(copied ? "已复制到剪贴板" : "复制当前课表 JSON",
+                              systemImage: copied ? "checkmark.circle.fill" : "doc.on.doc")
+                    }
+                    ShareLink(item: TimetableStore.exportJSON(model.timetable)) {
+                        Label("分享 / 存到文件", systemImage: "square.and.arrow.up")
                     }
                     TextEditor(text: $jsonText).frame(height: 100).font(.caption.monospaced())
                     Button("从上面的 JSON 导入") {
@@ -56,10 +87,8 @@ struct SettingsView: View {
                 Section("小组件") {
                     Text("回到桌面，左滑到负一屏（今天视图）→ 底部「编辑」→ 左上角「+」→ 搜索「课表」，添加「周课表」（大号）。长按小组件 →「编辑小组件」可选上午 / 下午 / 晚上；加三个就和截图一样了。")
                         .font(.footnote)
-                    Label(TimetableStore.isShared ? "App Group 正常，修改会同步到小组件" : "没有 App Group，小组件使用内置课表",
-                          systemImage: TimetableStore.isShared ? "checkmark.circle" : "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(TimetableStore.isShared ? .green : .orange)
+                    widgetStatus
+                    Button("刷新小组件") { WidgetCenter.shared.reloadAllTimelines() }
                 }
             }
             .navigationTitle("设置")

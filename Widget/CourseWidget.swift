@@ -57,6 +57,7 @@ struct WeekProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SectionIntent, in context: Context) async -> Timeline<CourseEntry> {
         let t = TimetableStore.load()
+        TimetableStore.widgetHeartbeat(t)
         return Timeline(entries: refreshDates(t).map {
             CourseEntry(date: $0, timetable: t, section: configuration.section)
         }, policy: .atEnd)
@@ -87,6 +88,7 @@ struct SimpleProvider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<CourseEntry>) -> Void) {
         let t = TimetableStore.load()
+        TimetableStore.widgetHeartbeat(t)
         completion(Timeline(entries: refreshDates(t).map {
             CourseEntry(date: $0, timetable: t, section: .auto)
         }, policy: .atEnd))

@@ -11,10 +11,9 @@ enum DefaultSchedule {
         .init(index: 6, start: "14:40", end: "15:25"),
         .init(index: 7, start: "15:45", end: "16:30"),
         .init(index: 8, start: "16:35", end: "17:20"),
-        .init(index: 9, start: "18:30", end: "19:15"),
-        .init(index: 10, start: "19:20", end: "20:05"),
-        .init(index: 11, start: "20:10", end: "20:55"),
-        .init(index: 12, start: "21:00", end: "21:45"),
+        .init(index: 9, start: "18:20", end: "19:05"),
+        .init(index: 10, start: "19:10", end: "19:55"),
+        .init(index: 11, start: "20:00", end: "20:45"),
     ]
 
     static let courses: [Course] = [

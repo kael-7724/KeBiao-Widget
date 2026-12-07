@@ -66,7 +66,7 @@ struct ContentView: View {
                     courseList
 
                     if !TimetableStore.isShared {
-                        Text("提示：当前签名没有 App Group，小组件会显示内置课表，App 里的修改不会同步到小组件。")
+                        Text("提示：当前签名没有 App Group，小组件读不到这里的修改。到「设置 → 小组件」看详情。")
                             .font(.footnote).foregroundStyle(.orange)
                     }
                 }
