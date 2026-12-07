@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 /// 周课表网格：左侧节次，上方星期，课程色块跨节次。
-/// 设计原则：黑白为主；没有周末课就只显示周一到周五；今天一列有淡底色；
+/// 设计原则：黑白为主；没有周末课就只显示周一到周五；
 /// 上完的课变暗；正在上的课反白；考试用白色描边；午休/晚饭的大间隔画细线。
 struct WeekGridView: View {
     let timetable: Timetable
@@ -54,15 +54,7 @@ struct WeekGridView: View {
             let gap: CGFloat = dense ? 2 : 3
             let radius: CGFloat = rowH < 36 ? 7 : 10
 
-            ZStack(alignment: .topLeading) {
-                // 今天这一列的淡底色
-                if highlightToday, let col = days.firstIndex(where: { cal.isDate($0, inSameDayAs: now) }) {
-                    RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
-                        .frame(width: colW, height: geo.size.height - 4)
-                        .offset(x: labelW + CGFloat(col) * colW, y: 2)
-                }
-
+            ZStack(alignment: .center) {
                 header(labelW: labelW, colW: colW, headerH: headerH, dense: dense)
 
                 // 午休 / 晚饭这种大间隔：细分隔线
@@ -197,7 +189,7 @@ struct WeekGridView: View {
             .frame(width: labelW)
 
             ForEach(Array(days.enumerated()), id: \.offset) { _, d in
-                let isToday = highlightToday && cal.isDate(d, inSameDayAs: now)
+                let isToday = false
                 VStack(spacing: dense ? 0 : 2) {
                     Text(weekdayChars[d.isoWeekday])
                         .font(.system(size: dense ? 11 : 12, weight: isToday ? .bold : .medium))
@@ -205,7 +197,7 @@ struct WeekGridView: View {
                         .font(.system(size: dense ? 10 : 11, weight: isToday ? .bold : .regular, design: .rounded)
                             .monospacedDigit())
                 }
-                .foregroundStyle(isToday ? Color.white : Color.white.opacity(0.45))
+                .foregroundStyle(Color.white.opacity(0.6))
                 .widgetAccentable(isToday)
                 .frame(width: colW)
             }
@@ -260,7 +252,7 @@ struct CourseBlock: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fg: Color = ongoing ? .black : .white
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .center) {
             if glass {
                 Color.clear.glassCard(cornerRadius: radius,
                                       tint: ongoing ? .white : (colorful ? Color(hex: course.colorHex).opacity(0.5) : nil),
@@ -272,7 +264,7 @@ struct CourseBlock: View {
                 shape.strokeBorder(Color.white.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
 
-            VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
+            VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text(course.name)
                     .font(.system(size: tiny ? 9 : (compact ? 10 : 11.5), weight: .semibold))
                     .lineLimit(tiny ? 2 : 3)
@@ -290,9 +282,11 @@ struct CourseBlock: View {
                 }
             }
             .foregroundStyle(fg)
+            .multilineTextAlignment(.center)
             .minimumScaleFactor(tiny ? 0.5 : 0.6)
-            .padding(.horizontal, tiny ? 4 : 5)
+            .padding(.horizontal, tiny ? 3 : 4)
             .padding(.vertical, tiny ? 3 : 5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if course.adjusted == true {
                 Text("调")
@@ -319,10 +313,10 @@ struct ExamBlock: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .center) {
             shape.fill(accented ? Color.clear : Color(white: 0.07))
             shape.strokeBorder(Color.white, lineWidth: 1.2).widgetAccentable()
-            VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
+            VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text("考试")
                     .font(.system(size: compact ? 7.5 : 8.5, weight: .heavy))
                     .tracking(1)
@@ -341,9 +335,11 @@ struct ExamBlock: View {
                 }
             }
             .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
             .minimumScaleFactor(0.55)
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 4)
             .padding(.vertical, tiny ? 3 : 5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .opacity(past ? 0.4 : 1)
     }
@@ -362,14 +358,14 @@ struct EventBlock: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let ongoing = state == .ongoing && !accented
         let fg: Color = ongoing ? .black : .white
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .center) {
             if accented {
                 shape.fill(Color.white.opacity(state == .ongoing ? 0.4 : 0.18)).widgetAccentable()
             } else {
                 shape.fill(ongoing ? Color.white : Color.white.opacity(0.13))
                 shape.strokeBorder(Color.white.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
-            VStack(alignment: .leading, spacing: tiny ? 0 : 2) {
+            VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text(event.name)
                     .font(.system(size: tiny ? 9 : (compact ? 10 : 11.5), weight: .semibold))
                     .lineLimit(tiny ? 2 : 3)
@@ -384,9 +380,11 @@ struct EventBlock: View {
                 }
             }
             .foregroundStyle(fg)
+            .multilineTextAlignment(.center)
             .minimumScaleFactor(tiny ? 0.5 : 0.6)
-            .padding(.horizontal, tiny ? 4 : 5)
+            .padding(.horizontal, tiny ? 3 : 4)
             .padding(.vertical, tiny ? 3 : 5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .opacity(state == .past ? 0.4 : 1)
     }

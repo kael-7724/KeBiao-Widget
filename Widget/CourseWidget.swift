@@ -152,7 +152,7 @@ struct TodayWidgetView: View {
         let nowM = entry.date.minutesOfDay
         let remaining = all.filter { (t.period($0.endPeriod)?.endMinutes ?? 0) > nowM }
 
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .center, spacing: 0) {
             Text(headerText(week: week))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.45))
@@ -164,11 +164,11 @@ struct TodayWidgetView: View {
                 } else {
                     HStack(alignment: .top, spacing: 14) {
                         hero(first, t: t, nowM: nowM)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity)
                         if remaining.count > 1 {
                             Rectangle().fill(Color.white.opacity(0.12)).frame(width: 0.6)
                             later(Array(remaining.dropFirst().prefix(3)), t: t)
-                                .frame(width: 120, alignment: .leading)
+                                .frame(width: 120)
                         }
                     }
                 }
@@ -184,7 +184,8 @@ struct TodayWidgetView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
         .containerBackground(for: .widget) { CardBackground() }
     }
 
@@ -195,7 +196,7 @@ struct TodayWidgetView: View {
         let eM = t.period(c.endPeriod)?.endMinutes ?? 0
         let ongoing = sM <= nowM
         let start = at(sM), end = at(eM)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .center, spacing: 3) {
             Text(ongoing ? "正在上课" : "下一节 · 第\(c.startPeriod)–\(c.endPeriod)节")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
@@ -234,10 +235,10 @@ struct TodayWidgetView: View {
     }
 
     private func later(_ list: [Course], t: Timetable) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .center, spacing: 8) {
             Text("之后").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
             ForEach(list) { c in
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .center, spacing: 1) {
                     Text(c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Text(t.period(c.startPeriod)?.start ?? "")
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -299,7 +300,7 @@ struct ExamWidgetView: View {
 
     private func small(_ e: Exam, more: Int) -> some View {
         let d = days(e)
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .center, spacing: 2) {
             Text("考试倒计时").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
             Text(e.name).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
@@ -317,20 +318,21 @@ struct ExamWidgetView: View {
             }
         }
         .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 
     private func medium(_ list: [Exam]) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .center, spacing: 7) {
             Text("考试倒计时").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.6))
             ForEach(list) { e in
                 let d = days(e)
                 HStack(spacing: 10) {
                     Text(d <= 0 ? "今天" : "\(d)天")
                         .font(.system(size: 15, weight: .heavy).monospacedDigit())
-                        .frame(width: 50, alignment: .leading)
+                        .frame(width: 50)
                         .widgetAccentable()
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .center, spacing: 1) {
                         Text(e.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
                         Text(e.start.formatted(.dateTime.month().day().weekday()) + " " + e.timeText + " @" + e.location)
                             .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
@@ -340,7 +342,8 @@ struct ExamWidgetView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 }
 
