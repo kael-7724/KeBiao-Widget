@@ -54,7 +54,7 @@ struct WeekGridView: View {
             let gap: CGFloat = dense ? 2 : 3
             let radius: CGFloat = rowH < 36 ? 7 : 10
 
-            ZStack(alignment: .center) {
+            ZStack(alignment: .topLeading) {
                 header(labelW: labelW, colW: colW, headerH: headerH, dense: dense)
 
                 // 午休 / 晚饭这种大间隔：细分隔线
