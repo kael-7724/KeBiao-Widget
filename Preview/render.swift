@@ -1,0 +1,45 @@
+import SwiftUI
+import AppKit
+
+// 在 macOS 上把周课表网格渲染成 PNG，用来检查小组件外观
+@main
+struct Render {
+    @MainActor static func main() {
+        var t = DefaultSchedule.timetable
+        t.courses += [
+            Course(name: "程序设计", teacher: "赵老师", location: "主校区 A101",
+                   weekday: 2, startPeriod: 1, endPeriod: 2, colorHex: "C8693A"),
+            Course(name: "线性代数", teacher: "陈老师", location: "主校区 A101",
+                   weekday: 5, startPeriod: 5, endPeriod: 6, colorHex: "8A5BC8"),
+            Course(name: "大学英语", teacher: "周老师", location: "主校区 A101",
+                   weekday: 1, startPeriod: 9, endPeriod: 11, colorHex: "4F8F3A"),
+        ]
+        let cal = Calendar.current
+        // 周三 10:40：第 3-4 节高等数学正在上，周一周二的课已经上完
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10, minute: 40))!
+        let ex = cal.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14, minute: 0))!
+        t.exams = [Exam(name: "程序设计", start: ex, end: ex.addingTimeInterval(7200),
+                        location: "主校区 A101")]
+        t.semesterStart = cal.date(from: DateComponents(year: 2026, month: 9, day: 7))
+
+        func save(_ v: some View, _ w: CGFloat, _ h: CGFloat, _ name: String) {
+            let card = v.frame(width: w, height: h)
+                .background(CardBackground())
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(20).background(Color.black)
+                .environment(\.colorScheme, .dark)
+            let r = ImageRenderer(content: card); r.scale = 3
+            if let img = r.nsImage, let tiff = img.tiffRepresentation,
+               let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: "preview-\(name).png"))
+                print("wrote \(name)")
+            }
+        }
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...4), 364, 382, "large-morning")
+        save(WeekGridView(timetable: t, date: now, periodRange: 5...8), 364, 382, "large-afternoon")
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...11), 364, 382, "large-allday")
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...11), 364, 600, "xl-portrait")
+        var c = t; c.colorful = true
+        save(WeekGridView(timetable: c, date: now, periodRange: 1...11), 364, 600, "xl-colorful")
+    }
+}

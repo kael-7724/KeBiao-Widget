@@ -40,3 +40,19 @@ jobs:
         with:
           name: KeBiao-ipa
           path: KeBiao.ipa
+
+  preview:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render widget previews
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
+          xcrun swiftc -parse-as-library -target arm64-apple-macos26.0 \
+            Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift \
+            Shared/WeekGridView.swift Preview/render.swift -o render
+          ./render
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: preview-*.png
