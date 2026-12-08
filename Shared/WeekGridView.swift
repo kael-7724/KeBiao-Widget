@@ -3,7 +3,7 @@ import WidgetKit
 
 /// 周课表网格：左侧节次，上方星期，课程色块跨节次。
 /// 设计原则：黑白为主；没有周末课就只显示周一到周五；
-/// 上完的课变暗；正在上的课反白；考试用白色描边；午休/晚饭的大间隔画细线。
+/// 上完的课变暗；正在上的课反色；考试用描边。跟随系统浅色 / 深色。
 struct WeekGridView: View {
     let timetable: Timetable
     /// 显示哪一周
@@ -18,6 +18,8 @@ struct WeekGridView: View {
     var now: Date = Date()
 
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.colorScheme) private var scheme
+    private var th: Theme { Theme(scheme) }
     private let cal = Calendar.current
     private let weekdayChars = ["", "一", "二", "三", "四", "五", "六", "日"]
 
@@ -45,7 +47,7 @@ struct WeekGridView: View {
     var body: some View {
         GeometryReader { geo in
             let cols = CGFloat(days.count)
-            let labelW = max(34, geo.size.width * 0.1)
+            let labelW = max(36, geo.size.width * 0.105)
             let dense = geo.size.height / CGFloat(periodRange.count + 1) < 40
             let headerH = dense ? max(30, geo.size.height * 0.075) : max(36, geo.size.height * 0.12)
             let gridW = geo.size.width - labelW - 6
@@ -57,17 +59,10 @@ struct WeekGridView: View {
             ZStack(alignment: .topLeading) {
                 header(labelW: labelW, colW: colW, headerH: headerH, dense: dense)
 
-                // 午休 / 晚饭这种大间隔：细分隔线
-                ForEach(breakRows, id: \.self) { row in
-                    Rectangle()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(width: gridW + labelW - 10, height: 0.6)
-                        .offset(x: 6, y: headerH + CGFloat(row) * rowH)
-                }
-
                 ForEach(Array(periodRange), id: \.self) { p in
                     periodLabel(p, dense: dense)
-                        .frame(width: labelW, height: rowH)
+                        .padding(.top, gap + 1)
+                        .frame(width: labelW, height: rowH, alignment: .top)
                         .offset(x: 0, y: headerH + CGFloat(p - periodRange.lowerBound) * rowH)
                 }
 
@@ -142,15 +137,6 @@ struct WeekGridView: View {
         return .upcoming
     }
 
-    /// 和下一节之间隔了 30 分钟以上的位置（行号，画在这一行的上沿）
-    private var breakRows: [Int] {
-        periodRange.dropLast().compactMap { p in
-            guard let a = timetable.period(p), let b = timetable.period(p + 1),
-                  a.endMinutes > 0, b.startMinutes - a.endMinutes >= 30 else { return nil }
-            return p + 1 - periodRange.lowerBound
-        }
-    }
-
     /// 把一天里的某个时刻换算成「第几行」（可以是小数）
     private func rowPosition(_ minute: Int) -> Double {
         let ps = periodRange.compactMap { timetable.period($0) }.sorted { $0.index < $1.index }
@@ -173,19 +159,19 @@ struct WeekGridView: View {
             Group {
                 if let w = week, w > 0 {
                     VStack(spacing: -1) {
-                        Text("第").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                        Text("第").font(.system(size: 9, weight: .medium)).foregroundStyle(th.fg.opacity(0.45))
                         Text("\(w)").font(.system(size: dense ? 15 : 18, weight: .bold, design: .rounded).monospacedDigit())
-                        Text("周").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                        Text("周").font(.system(size: 9, weight: .medium)).foregroundStyle(th.fg.opacity(0.45))
                     }
                 } else {
                     VStack(spacing: -1) {
                         Text("\(cal.component(.month, from: date))")
                             .font(.system(size: dense ? 15 : 18, weight: .bold, design: .rounded).monospacedDigit())
-                        Text("月").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                        Text("月").font(.system(size: 9, weight: .medium)).foregroundStyle(th.fg.opacity(0.45))
                     }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(th.fg)
             .frame(width: labelW)
 
             ForEach(Array(days.enumerated()), id: \.offset) { _, d in
@@ -197,7 +183,7 @@ struct WeekGridView: View {
                         .font(.system(size: dense ? 10 : 11, weight: isToday ? .bold : .regular, design: .rounded)
                             .monospacedDigit())
                 }
-                .foregroundStyle(Color.white.opacity(0.6))
+                .foregroundStyle(th.fg.opacity(0.55))
                 .widgetAccentable(isToday)
                 .frame(width: colW)
             }
@@ -205,18 +191,21 @@ struct WeekGridView: View {
         .frame(height: headerH)
     }
 
+    /// 左侧只放时间：开始时间和格子上沿对齐，结束时间更淡；格子太矮就只留开始时间
+    @ViewBuilder
     private func periodLabel(_ p: Int, dense: Bool) -> some View {
-        VStack(spacing: 0) {
-            Text("\(p)")
-                .font(.system(size: dense ? 12 : 15, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.9))
-            if let t = timetable.period(p), t.startMinutes > 0 {
+        if let t = timetable.period(p), t.startMinutes > 0 {
+            VStack(spacing: 1) {
                 Text(t.start)
-                if !dense { Text(t.end) }
+                    .font(.system(size: dense ? 9.5 : 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(th.fg.opacity(0.7))
+                if !dense {
+                    Text(t.end)
+                        .font(.system(size: 8.5, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(th.fg.opacity(0.3))
+                }
             }
         }
-        .font(.system(size: 8, weight: .medium).monospacedDigit())
-        .foregroundStyle(Color.white.opacity(0.4))
     }
 }
 
@@ -241,17 +230,20 @@ struct CourseBlock: View {
         return parts.count > 1 ? parts.dropFirst().joined(separator: " ") : course.location
     }
 
+    @Environment(\.colorScheme) private var scheme
+    private var th: Theme { Theme(scheme) }
+
     private var ongoing: Bool { state == .ongoing && !accented }
 
     private var fill: Color {
-        if ongoing { return .white }
-        if colorful { return Color(hex: course.colorHex).opacity(0.5) }
-        return Color.white.opacity(0.13)
+        if ongoing { return th.fg }
+        if colorful { return Color(hex: course.colorHex).opacity(th.dark ? 0.5 : 0.28) }
+        return th.blockFill
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let fg: Color = ongoing ? .black : .white
+        let fg: Color = ongoing ? th.inverse : th.fg
         ZStack(alignment: .center) {
             if glass {
                 Color.clear.glassCard(cornerRadius: radius,
@@ -261,7 +253,7 @@ struct CourseBlock: View {
                 shape.fill(Color.white.opacity(state == .ongoing ? 0.4 : 0.18)).widgetAccentable()
             } else {
                 shape.fill(fill)
-                shape.strokeBorder(Color.white.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
+                shape.strokeBorder(th.fg.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
 
             VStack(alignment: .center, spacing: tiny ? 0 : 2) {
@@ -291,9 +283,9 @@ struct CourseBlock: View {
             if course.adjusted == true {
                 Text("调")
                     .font(.system(size: 7.5, weight: .heavy))
-                    .foregroundStyle(ongoing ? Color.white : Color.black)
+                    .foregroundStyle(ongoing ? th.fg : th.inverse)
                     .frame(width: 12, height: 12)
-                    .background(ongoing ? Color.black : Color.white, in: Circle())
+                    .background(ongoing ? th.inverse : th.fg, in: Circle())
                     .padding(3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -310,31 +302,33 @@ struct ExamBlock: View {
     var past: Bool = false
     var accented: Bool = false
     var radius: CGFloat = 10
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let th = Theme(scheme)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack(alignment: .center) {
-            shape.fill(accented ? Color.clear : Color(white: 0.07))
-            shape.strokeBorder(Color.white, lineWidth: 1.2).widgetAccentable()
+            shape.fill(accented ? Color.clear : th.cardTop)
+            shape.strokeBorder(th.fg, lineWidth: 1.2).widgetAccentable()
             VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text("考试")
                     .font(.system(size: compact ? 7.5 : 8.5, weight: .heavy))
                     .tracking(1)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(th.fg.opacity(0.55))
                 Text(exam.name)
                     .font(.system(size: compact ? 10 : 11.5, weight: .semibold))
                     .lineLimit(2)
                 Text(exam.timeText)
                     .font(.system(size: compact ? 8 : 9.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(th.fg.opacity(0.65))
                 if !tiny && !exam.location.isEmpty {
                     Text(exam.location.split(separator: " ").last.map(String.init) ?? exam.location)
                         .font(.system(size: compact ? 8 : 9.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(th.fg.opacity(0.55))
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(th.fg)
             .multilineTextAlignment(.center)
             .minimumScaleFactor(0.55)
             .padding(.horizontal, 4)
@@ -354,16 +348,19 @@ struct EventBlock: View {
     var accented: Bool = false
     var radius: CGFloat = 10
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let th = Theme(scheme)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let ongoing = state == .ongoing && !accented
-        let fg: Color = ongoing ? .black : .white
+        let fg: Color = ongoing ? th.inverse : th.fg
         ZStack(alignment: .center) {
             if accented {
                 shape.fill(Color.white.opacity(state == .ongoing ? 0.4 : 0.18)).widgetAccentable()
             } else {
-                shape.fill(ongoing ? Color.white : Color.white.opacity(0.13))
-                shape.strokeBorder(Color.white.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
+                shape.fill(ongoing ? th.fg : th.blockFill)
+                shape.strokeBorder(th.fg.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
             VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text(event.name)
@@ -390,10 +387,26 @@ struct EventBlock: View {
     }
 }
 
-/// 小组件卡片背景。iOS 26 透明/着色模式下系统会自动换成玻璃。
+/// 浅色 / 深色两套配色：深色 = 黑底白字，浅色 = 白底黑字
+struct Theme {
+    let dark: Bool
+    init(_ scheme: ColorScheme) { dark = scheme == .dark }
+
+    /// 主文字色
+    var fg: Color { dark ? .white : .black }
+    /// 反色（正在上的课里的文字）
+    var inverse: Color { dark ? .black : .white }
+    /// 普通课程色块
+    var blockFill: Color { dark ? Color.white.opacity(0.13) : Color.black.opacity(0.06) }
+    var cardTop: Color { dark ? Color(white: 0.11) : .white }
+    var cardBottom: Color { dark ? Color(white: 0.05) : Color(white: 0.965) }
+}
+
+/// 小组件卡片背景：跟随系统，深色为黑、浅色为白。iOS 26 透明/着色模式下系统会自动换成玻璃。
 struct CardBackground: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        LinearGradient(colors: [Color(white: 0.11), Color(white: 0.05)],
-                       startPoint: .top, endPoint: .bottom)
+        let th = Theme(scheme)
+        LinearGradient(colors: [th.cardTop, th.cardBottom], startPoint: .top, endPoint: .bottom)
     }
 }

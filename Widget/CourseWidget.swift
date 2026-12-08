@@ -137,6 +137,8 @@ struct WeekWidget: Widget {
 
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) var family
+    @Environment(\.colorScheme) private var scheme
+    private var th: Theme { Theme(scheme) }
     let entry: CourseEntry
 
     private let cal = Calendar.current
@@ -155,7 +157,7 @@ struct TodayWidgetView: View {
         VStack(alignment: .center, spacing: 0) {
             Text(headerText(week: week))
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(th.fg.opacity(0.45))
                 .padding(.bottom, 8)
 
             if let first = remaining.first {
@@ -166,7 +168,7 @@ struct TodayWidgetView: View {
                         hero(first, t: t, nowM: nowM)
                             .frame(maxWidth: .infinity)
                         if remaining.count > 1 {
-                            Rectangle().fill(Color.white.opacity(0.12)).frame(width: 0.6)
+                            Rectangle().fill(th.fg.opacity(0.12)).frame(width: 0.6)
                             later(Array(remaining.dropFirst().prefix(3)), t: t)
                                 .frame(width: 120)
                         }
@@ -178,12 +180,12 @@ struct TodayWidgetView: View {
                     .font(.system(size: 18, weight: .bold))
                 Text(all.isEmpty ? "好好休息" : "共 \(all.count) 节，辛苦了")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(th.fg.opacity(0.5))
                     .padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(th.fg)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .containerBackground(for: .widget) { CardBackground() }
@@ -199,7 +201,7 @@ struct TodayWidgetView: View {
         VStack(alignment: .center, spacing: 3) {
             Text(ongoing ? "正在上课" : "下一节 · 第\(c.startPeriod)–\(c.endPeriod)节")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(th.fg.opacity(0.5))
             Text(c.name)
                 .font(.system(size: family == .systemSmall ? 18 : 20, weight: .bold))
                 .lineLimit(2)
@@ -207,19 +209,19 @@ struct TodayWidgetView: View {
                 .widgetAccentable()
             Text(c.location.split(separator: " ").last.map(String.init) ?? c.location)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(th.fg.opacity(0.6))
                 .lineLimit(1)
             Spacer(minLength: 4)
             if ongoing, end > start {
                 ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                     .progressViewStyle(.linear)
-                    .tint(.white)
+                    .tint(th.fg)
                 HStack(spacing: 0) {
                     Text("还剩 ")
                     Text(end, style: .relative)
                 }
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(th.fg.opacity(0.6))
             } else {
                 HStack(spacing: 0) {
                     Text((t.period(c.startPeriod)?.start ?? "") + " 上课 · ")
@@ -227,7 +229,7 @@ struct TodayWidgetView: View {
                     Text("后")
                 }
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(th.fg.opacity(0.6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             }
@@ -236,13 +238,13 @@ struct TodayWidgetView: View {
 
     private func later(_ list: [Course], t: Timetable) -> some View {
         VStack(alignment: .center, spacing: 8) {
-            Text("之后").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+            Text("之后").font(.system(size: 10, weight: .semibold)).foregroundStyle(th.fg.opacity(0.45))
             ForEach(list) { c in
                 VStack(alignment: .center, spacing: 1) {
                     Text(c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Text(t.period(c.startPeriod)?.start ?? "")
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(th.fg.opacity(0.5))
                 }
             }
         }
@@ -273,6 +275,8 @@ struct TodayWidget: Widget {
 
 struct ExamWidgetView: View {
     @Environment(\.widgetFamily) var family
+    @Environment(\.colorScheme) private var scheme
+    private var th: Theme { Theme(scheme) }
     let entry: CourseEntry
 
     var body: some View {
@@ -286,11 +290,11 @@ struct ExamWidgetView: View {
                     Image(systemName: "checkmark.seal").font(.title2)
                     Text("没有待考的考试").font(.system(size: 13, weight: .semibold))
                 }
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(th.fg.opacity(0.8))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .containerBackground(for: .widget) { Color.black }
+        .containerBackground(for: .widget) { th.dark ? Color.black : Color.white }
     }
 
     private func days(_ e: Exam) -> Int {
@@ -301,7 +305,7 @@ struct ExamWidgetView: View {
     private func small(_ e: Exam, more: Int) -> some View {
         let d = days(e)
         return VStack(alignment: .leading, spacing: 2) {
-            Text("考试倒计时").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+            Text("考试倒计时").font(.system(size: 11, weight: .semibold)).foregroundStyle(th.fg.opacity(0.55))
             Text(e.name).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -312,18 +316,18 @@ struct ExamWidgetView: View {
             }
             Text(e.start.formatted(.dateTime.month().day()) + " " + e.timeText)
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(th.fg.opacity(0.6))
             if more > 0 {
-                Text("之后还有 \(more) 场").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                Text("之后还有 \(more) 场").font(.system(size: 10)).foregroundStyle(th.fg.opacity(0.45))
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(th.fg)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func medium(_ list: [Exam]) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("考试倒计时").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.6))
+            Text("考试倒计时").font(.system(size: 12, weight: .bold)).foregroundStyle(th.fg.opacity(0.6))
             ForEach(list) { e in
                 let d = days(e)
                 HStack(spacing: 10) {
@@ -334,13 +338,13 @@ struct ExamWidgetView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(e.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
                         Text(e.start.formatted(.dateTime.month().day().weekday()) + " " + e.timeText + " @" + e.location)
-                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                            .font(.system(size: 10)).foregroundStyle(th.fg.opacity(0.6)).lineLimit(1)
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(th.fg)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

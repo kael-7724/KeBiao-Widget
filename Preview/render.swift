@@ -32,12 +32,12 @@ struct Render {
         ]
         t.semesterStart = cal.date(from: DateComponents(year: 2026, month: 9, day: 7))
 
-        func save(_ v: some View, _ w: CGFloat, _ h: CGFloat, _ name: String) {
+        func save(_ v: some View, _ w: CGFloat, _ h: CGFloat, _ name: String, _ scheme: ColorScheme = .dark) {
             let card = v.frame(width: w, height: h)
                 .background(CardBackground())
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .padding(20).background(Color.black)
-                .environment(\.colorScheme, .dark)
+                .padding(20).background(scheme == .dark ? Color.black : Color(white: 0.85))
+                .environment(\.colorScheme, scheme)
             let r = ImageRenderer(content: card); r.scale = 3
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
@@ -49,6 +49,8 @@ struct Render {
         save(WeekGridView(timetable: t, date: now, periodRange: 5...8, now: now), 364, 382, "large-afternoon")
         save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 382, "large-allday")
         save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 600, "xl-portrait")
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 600, "xl-light", .light)
+        save(WeekGridView(timetable: t, date: now, periodRange: 1...4, now: now), 364, 382, "large-light", .light)
         var c = t; c.colorful = true
         save(WeekGridView(timetable: c, date: now, periodRange: 1...11, now: now), 364, 600, "xl-colorful")
     }
