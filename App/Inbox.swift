@@ -12,7 +12,7 @@ struct InboxItem: Codable, Identifiable, Hashable {
 }
 
 enum InboxClient {
-    static let defaultURL = "https://kebiao.kkpcenluv.luv"
+    static let defaultURL = "https://kebiao.kkpcenluv.fun"
     static let refreshTaskID = "com.kael.kebiao.inbox"
 
     static var baseURL: String {
