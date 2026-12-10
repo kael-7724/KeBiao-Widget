@@ -32,6 +32,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.kael.kebiao
             CFBundleURLSchemes: [kebiao]
+        BGTaskSchedulerPermittedIdentifiers: [com.kael.kebiao.inbox]
+        UIBackgroundModes: [fetch]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     entitlements:

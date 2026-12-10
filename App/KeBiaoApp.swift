@@ -10,6 +10,9 @@ struct KeBiaoApp: App {
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
         }
+        .backgroundTask(.appRefresh(InboxClient.refreshTaskID)) {
+            await InboxClient.backgroundCheck()
+        }
     }
 }
 
@@ -43,6 +46,9 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showImport = false
     @State private var pendingAdjust: PendingAdjust?
+    @State private var inboxQueue: [InboxItem] = []
+    @State private var currentInbox: InboxItem?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var badCode = false
 
     var body: some View {
@@ -100,6 +106,14 @@ struct ContentView: View {
             }
             .sheet(item: $editing) { c in EditCourseView(course: c).environmentObject(model) }
             .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
+            .sheet(item: $currentInbox) { item in
+                InboxSheet(item: item) { showNextInbox() }.environmentObject(model)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshInbox() }
+                if phase == .background { InboxClient.scheduleRefresh() }
+            }
+            .task { refreshInbox() }
             .sheet(item: $pendingAdjust) { p in AdjustSheet(payload: p.payload).environmentObject(model) }
             .alert("没识别到调课码", isPresented: $badCode) { Button("好") {} } message: {
                 Text("先在 Claude 里复制调课码（KEBIAO1: 开头），再点这个按钮。")
@@ -108,6 +122,26 @@ struct ContentView: View {
                 if let p = AdjustCode.parse(url.absoluteString) { pendingAdjust = PendingAdjust(payload: p) }
             }
             .fullScreenCover(isPresented: $showImport) { WebImportView().environmentObject(model) }
+        }
+    }
+
+    private func refreshInbox() {
+        guard InboxClient.enabled else { return }
+        Task {
+            await InboxClient.uploadContext(model.timetable)
+            guard let items = try? await InboxClient.fetch() else { return }
+            await MainActor.run {
+                inboxQueue = items
+                if currentInbox == nil, pendingAdjust == nil, !items.isEmpty {
+                    currentInbox = inboxQueue.removeFirst()
+                }
+            }
+        }
+    }
+
+    private func showNextInbox() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if !inboxQueue.isEmpty { currentInbox = inboxQueue.removeFirst() }
         }
     }
 

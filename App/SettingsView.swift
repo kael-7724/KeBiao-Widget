@@ -53,6 +53,8 @@ struct SettingsView: View {
                     Text("关闭时课表为黑白风格（默认）。正在上的课会反白显示，上完的课会变暗。")
                 }
 
+                InboxSettingsSection()
+
                 Section("节次时间") {
                     ForEach($model.timetable.periods) { $p in
                         HStack {
