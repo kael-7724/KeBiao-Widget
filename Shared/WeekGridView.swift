@@ -85,14 +85,15 @@ struct WeekGridView: View {
                                             showTeacher: showTeacher && rowH >= 44 && it.lanes == 1,
                                             glass: glassBlocks,
                                             accented: renderingMode == .accented,
-                                            radius: radius)
+                                            radius: radius, narrow: it.lanes > 1)
                             case .event(let ev):
                                 EventBlock(event: ev, compact: h < 70 || it.lanes > 1, tiny: h < 45,
                                            state: ev.end <= now ? .past : (ev.start <= now ? .ongoing : .upcoming),
-                                           accented: renderingMode == .accented, radius: radius)
+                                           accented: renderingMode == .accented, radius: radius, narrow: it.lanes > 1)
                             case .exam(let ex):
                                 ExamBlock(exam: ex, compact: h < 70 || it.lanes > 1, tiny: h < 45,
-                                          past: ex.end < now, accented: renderingMode == .accented, radius: radius)
+                                          past: ex.end < now, accented: renderingMode == .accented, radius: radius,
+                                          narrow: it.lanes > 1)
                             }
                         }
                         .frame(width: w, height: h)
@@ -263,6 +264,8 @@ struct CourseBlock: View {
     /// 小组件处于「着色 / 透明」（iOS 26 液态玻璃主屏）模式
     var accented: Bool = false
     var radius: CGFloat = 10
+    /// 和别的日程并排、只有半格宽：只显示名字，竖着排
+    var narrow: Bool = false
 
     /// 「主校区 A101」→「A101」
     private var room: String {
@@ -296,6 +299,9 @@ struct CourseBlock: View {
                 shape.strokeBorder(th.fg.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
 
+            if narrow {
+                narrowName(course.name, fg: fg)
+            } else {
             VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text(course.name)
                     .font(.system(size: tiny ? 9 : (compact ? 10 : 11.5), weight: .semibold))
@@ -319,6 +325,7 @@ struct CourseBlock: View {
             .padding(.horizontal, tiny ? 3 : 4)
             .padding(.vertical, tiny ? 3 : 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
             if course.adjusted == true {
                 Text("调")
@@ -342,6 +349,8 @@ struct ExamBlock: View {
     var past: Bool = false
     var accented: Bool = false
     var radius: CGFloat = 10
+    /// 和别的日程并排、只有半格宽：只显示名字，竖着排
+    var narrow: Bool = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -350,6 +359,9 @@ struct ExamBlock: View {
         ZStack(alignment: .center) {
             shape.fill(accented ? Color.clear : th.cardTop)
             shape.strokeBorder(th.fg, lineWidth: 1.2).widgetAccentable()
+            if narrow {
+                narrowName(exam.name, fg: th.fg)
+            } else {
             VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text("考试")
                     .font(.system(size: compact ? 7.5 : 8.5, weight: .heavy))
@@ -374,6 +386,7 @@ struct ExamBlock: View {
             .padding(.horizontal, 4)
             .padding(.vertical, tiny ? 3 : 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .opacity(past ? 0.4 : 1)
     }
@@ -387,6 +400,8 @@ struct EventBlock: View {
     var state: CourseBlock.State = .upcoming
     var accented: Bool = false
     var radius: CGFloat = 10
+    /// 和别的日程并排、只有半格宽：只显示名字，竖着排
+    var narrow: Bool = false
 
     @Environment(\.colorScheme) private var scheme
 
@@ -402,6 +417,9 @@ struct EventBlock: View {
                 shape.fill(ongoing ? th.fg : th.blockFill)
                 shape.strokeBorder(th.fg.opacity(ongoing ? 0 : 0.06), lineWidth: 0.5)
             }
+            if narrow {
+                narrowName(event.name, fg: fg)
+            } else {
             VStack(alignment: .center, spacing: tiny ? 0 : 2) {
                 Text(event.name)
                     .font(.system(size: tiny ? 9 : (compact ? 10 : 11.5), weight: .semibold))
@@ -422,9 +440,24 @@ struct EventBlock: View {
             .padding(.horizontal, tiny ? 3 : 4)
             .padding(.vertical, tiny ? 3 : 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .opacity(state == .past ? 0.4 : 1)
     }
+}
+
+/// 并排的窄色块：只放名字，一列竖排，字放不下就缩小
+@ViewBuilder
+func narrowName(_ name: String, fg: Color) -> some View {
+    Text(name)
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(fg)
+        .multilineTextAlignment(.center)
+        .lineLimit(12)
+        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
 }
 
 /// 浅色 / 深色两套配色：深色 = 黑底白字，浅色 = 白底黑字
