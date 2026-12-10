@@ -26,7 +26,11 @@ struct Render {
         ]
         let s1 = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 9, minute: 0))!
         let s2 = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 13, minute: 30))!
+        let o1 = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10, minute: 30))!
+        let o2 = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 10, minute: 0))!
         t.events = [
+            Exam(name: "班会", start: o1, end: o1.addingTimeInterval(3600), location: "C302"),
+            Exam(name: "社团面试", start: o2, end: o2.addingTimeInterval(5400), location: "图书馆"),
             Exam(name: "读书会 2/5", start: s1, end: s1.addingTimeInterval(3 * 3600), location: "图书馆"),
             Exam(name: "读书会 3/5", start: s2, end: s2.addingTimeInterval(3 * 3600), location: "图书馆"),
         ]

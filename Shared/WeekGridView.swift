@@ -66,60 +66,100 @@ struct WeekGridView: View {
                         .offset(x: 0, y: headerH + CGFloat(p - periodRange.lowerBound) * rowH)
                 }
 
+                // 课程、按时间的安排、考试放在一起排版：同一时间段重叠的并排显示，不叠在一起
                 ForEach(Array(days.enumerated()), id: \.offset) { col, day in
-                    ForEach(timetable.courses(on: day)) { c in
-                        let s = max(c.startPeriod, periodRange.lowerBound)
-                        let e = min(c.endPeriod, periodRange.upperBound)
-                        if s <= e {
-                            CourseBlock(course: c,
-                                        state: state(of: c, on: day),
-                                        colorful: timetable.colorful ?? false,
-                                        compact: rowH < 40, tiny: rowH < 36,
-                                        showTeacher: showTeacher && rowH >= 44,
-                                        glass: glassBlocks,
-                                        accented: renderingMode == .accented,
-                                        radius: radius)
-                                .frame(width: colW - gap * 2, height: CGFloat(e - s + 1) * rowH - gap * 2)
-                                .offset(x: labelW + CGFloat(col) * colW + gap,
-                                        y: headerH + CGFloat(s - periodRange.lowerBound) * rowH + gap)
+                    ForEach(layout(for: day)) { it in
+                        let laneW = (colW - gap * 2) / CGFloat(it.lanes)
+                        let x = labelW + CGFloat(col) * colW + gap + CGFloat(it.lane) * laneW
+                        let isCourse: Bool = { if case .course = it.kind { return true }; return false }()
+                        let y = headerH + CGFloat(it.r0) * rowH + (isCourse ? gap : 1)
+                        let h = max(CGFloat(it.r1 - it.r0) * rowH - (isCourse ? gap * 2 : 2), min(rowH * 0.6, 26))
+                        let w = laneW - (it.lanes > 1 && it.lane < it.lanes - 1 ? 2 : 0)
+                        Group {
+                            switch it.kind {
+                            case .course(let c):
+                                CourseBlock(course: c,
+                                            state: state(of: c, on: day),
+                                            colorful: timetable.colorful ?? false,
+                                            compact: rowH < 40 || it.lanes > 1, tiny: rowH < 36,
+                                            showTeacher: showTeacher && rowH >= 44 && it.lanes == 1,
+                                            glass: glassBlocks,
+                                            accented: renderingMode == .accented,
+                                            radius: radius)
+                            case .event(let ev):
+                                EventBlock(event: ev, compact: h < 70 || it.lanes > 1, tiny: h < 45,
+                                           state: ev.end <= now ? .past : (ev.start <= now ? .ongoing : .upcoming),
+                                           accented: renderingMode == .accented, radius: radius)
+                            case .exam(let ex):
+                                ExamBlock(exam: ex, compact: h < 70 || it.lanes > 1, tiny: h < 45,
+                                          past: ex.end < now, accented: renderingMode == .accented, radius: radius)
+                            }
                         }
-                    }
-                }
-
-                // 其他按时间的安排（考研班等）：和考试一样按时间比例定位
-                ForEach(Array(days.enumerated()), id: \.offset) { col, day in
-                    ForEach(timetable.events(on: day)) { ev in
-                        let r0 = rowPosition(ev.start.minutesOfDay)
-                        let r1 = rowPosition(ev.end.minutesOfDay)
-                        if r1 - r0 > 0.01 {
-                            let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
-                            EventBlock(event: ev, compact: h < 70, tiny: h < 45,
-                                       state: ev.end <= now ? .past : (ev.start <= now ? .ongoing : .upcoming),
-                                       accented: renderingMode == .accented, radius: radius)
-                                .frame(width: colW - gap * 2, height: h)
-                                .offset(x: labelW + CGFloat(col) * colW + gap,
-                                        y: headerH + CGFloat(r0) * rowH + 1)
-                        }
-                    }
-                }
-
-                // 考试：按实际起止时间所占比例定位，画在课程上面
-                ForEach(Array(days.enumerated()), id: \.offset) { col, day in
-                    ForEach(timetable.exams(on: day)) { ex in
-                        let r0 = rowPosition(ex.start.minutesOfDay)
-                        let r1 = rowPosition(ex.end.minutesOfDay)
-                        if r1 - r0 > 0.01 {
-                            let h = max(CGFloat(r1 - r0) * rowH - 2, min(rowH * 0.6, 26))
-                            ExamBlock(exam: ex, compact: h < 70, tiny: h < 45,
-                                      past: ex.end < now, accented: renderingMode == .accented, radius: radius)
-                                .frame(width: colW - gap * 2, height: h)
-                                .offset(x: labelW + CGFloat(col) * colW + gap,
-                                        y: headerH + CGFloat(r0) * rowH + 1)
-                        }
+                        .frame(width: w, height: h)
+                        .offset(x: x, y: y)
                     }
                 }
             }
         }
+    }
+
+    // MARK: 重叠排版
+
+    struct LaidOut: Identifiable {
+        enum Kind { case course(Course), event(Exam), exam(Exam) }
+        let id: String
+        let kind: Kind
+        /// 起止位置（以「行」为单位，可以是小数）
+        let r0: Double
+        let r1: Double
+        var lane = 0
+        var lanes = 1
+    }
+
+    /// 某一天的所有色块，按时间重叠情况分配并排的「车道」
+    private func layout(for day: Date) -> [LaidOut] {
+        var items: [LaidOut] = []
+        for c in timetable.courses(on: day) {
+            let s = max(c.startPeriod, periodRange.lowerBound)
+            let e = min(c.endPeriod, periodRange.upperBound)
+            guard s <= e else { continue }
+            items.append(LaidOut(id: "c-\(c.id)", kind: .course(c),
+                                 r0: Double(s - periodRange.lowerBound),
+                                 r1: Double(e - periodRange.lowerBound + 1)))
+        }
+        for ev in timetable.events(on: day) {
+            let r0 = rowPosition(ev.start.minutesOfDay), r1 = rowPosition(ev.end.minutesOfDay)
+            if r1 - r0 > 0.01 { items.append(LaidOut(id: "e-\(ev.id)", kind: .event(ev), r0: r0, r1: r1)) }
+        }
+        for ex in timetable.exams(on: day) {
+            let r0 = rowPosition(ex.start.minutesOfDay), r1 = rowPosition(ex.end.minutesOfDay)
+            if r1 - r0 > 0.01 { items.append(LaidOut(id: "x-\(ex.id)", kind: .exam(ex), r0: r0, r1: r1)) }
+        }
+        items.sort { $0.r0 != $1.r0 ? $0.r0 < $1.r0 : $0.r1 > $1.r1 }
+
+        // 把互相（连锁）重叠的分成一组，组内贪心分配车道
+        var result: [LaidOut] = []
+        var group: [LaidOut] = []
+        var laneEnds: [Double] = []
+        var groupEnd = -1.0
+        func flush() {
+            let n = max(laneEnds.count, 1)
+            for var g in group { g.lanes = n; result.append(g) }
+            group = []; laneEnds = []
+        }
+        let eps = 0.02
+        for var it in items {
+            if !group.isEmpty && it.r0 >= groupEnd - eps { flush(); groupEnd = -1 }
+            if let free = laneEnds.firstIndex(where: { $0 <= it.r0 + eps }) {
+                it.lane = free; laneEnds[free] = it.r1
+            } else {
+                it.lane = laneEnds.count; laneEnds.append(it.r1)
+            }
+            groupEnd = max(groupEnd, it.r1)
+            group.append(it)
+        }
+        flush()
+        return result
     }
 
     // MARK: 状态
