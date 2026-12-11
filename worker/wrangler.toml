@@ -1,0 +1,17 @@
+# Cloudflare Workers Builds 用：仓库推送后自动部署（根目录设为 worker）
+name = "kebiao-inbox"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+keep_vars = true
+
+routes = [
+  { pattern = "kebiao.kkpcenluv.fun", custom_domain = true }
+]
+
+[[kv_namespaces]]
+binding = "INBOX"
+id = "572aa70945ce4f7c81a907431e5c00b7"
+
+[observability]
+enabled = true
