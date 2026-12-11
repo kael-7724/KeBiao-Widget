@@ -18,6 +18,8 @@ import SwiftUI
 /// - removeExam 删考试  {name}
 /// - addEvent 加按时间的安排 {name, date, time:"09:00-12:00", location?, teacher?}
 /// - removeEvent 删安排 {name, date?}
+/// - addAgenda 加日程（不属于课表的事）{name, date, time?:"14:00" 或 "14:00-16:00", kind?:"活动"|"截止"|"提醒", location?, note?}
+/// - removeAgenda 删日程 {name, date?}
 /// - clear    清除临时调课 {date?}                        date 省略 = 全部清除
 /// - semester 设置周次  {week}                            今天是第几周
 struct AdjustOp: Codable, Hashable {
@@ -35,6 +37,8 @@ struct AdjustOp: Codable, Hashable {
     var weeks: String?
     var time: String?
     var week: Int?
+    var kind: String?
+    var note: String?
     var set: EditSet?
 
     struct EditSet: Codable, Hashable {
@@ -118,6 +122,9 @@ enum AdjustCode {
         case "addExam": return "加考试：\(n) \(wd(o.date)) \(o.time ?? "")" + (o.location.map { " @\($0)" } ?? "")
         case "removeExam": return "删考试：\(n)"
         case "addEvent": return "加安排：\(wd(o.date)) \(o.time ?? "") \(n)" + (o.location.map { " @\($0)" } ?? "")
+        case "addAgenda":
+            return "加日程（\(o.kind ?? "活动")）：\(wd(o.date)) \(o.time ?? "全天") \(n)" + (o.location.map { " @\($0)" } ?? "")
+        case "removeAgenda": return "删日程：\(n)" + (o.date.map { " \(wd($0))" } ?? "")
         case "removeEvent": return "删安排：\(n)" + (o.date.map { " \(wd($0))" } ?? "")
         case "clear": return o.date == nil ? "清除全部临时调课" : "清除 \(wd(o.date)) 的临时调课"
         case "semester": return "设置：今天是第 \(o.week ?? 1) 周"
@@ -199,6 +206,19 @@ enum AdjustCode {
                                    teacher: o.teacher ?? "", kind: "安排"))
                     t.events = ev
                 }
+            case "addAgenda":
+                if let d = o.date {
+                    let parts = (o.time ?? "").replacingOccurrences(of: "–", with: "-").split(separator: "-")
+                        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains(":") }
+                    var list = t.agenda ?? []
+                    list.removeAll { $0.title == name && $0.date == d && $0.start == parts.first }
+                    list.append(AgendaItem(title: name, date: d, start: parts.first,
+                                           end: parts.count > 1 ? parts[1] : nil,
+                                           kind: o.kind ?? "活动", location: o.location ?? "", note: o.note ?? ""))
+                    t.agenda = list
+                }
+            case "removeAgenda":
+                t.agenda?.removeAll { $0.title == name && (o.date == nil || $0.date == o.date) }
             case "removeEvent":
                 t.events?.removeAll { $0.name == name && (o.date == nil || Adjustment.key($0.start) == o.date) }
             case "removeExam":

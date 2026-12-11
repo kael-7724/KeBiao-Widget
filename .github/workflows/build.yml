@@ -50,7 +50,7 @@ jobs:
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
           xcrun swiftc -parse-as-library -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift \
-            Shared/WeekGridView.swift Preview/render.swift -o render
+            Shared/WeekGridView.swift Shared/AgendaWidgetView.swift Preview/render.swift -o render
           ./render
       - uses: actions/upload-artifact@v4
         with:

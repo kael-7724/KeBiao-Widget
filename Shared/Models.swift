@@ -44,6 +44,39 @@ struct Exam: Codable, Identifiable, Hashable {
     }
 }
 
+/// 一条日程
+struct AgendaItem: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var title: String
+    /// "2026-12-15"
+    var date: String
+    /// "14:00"；nil = 全天
+    var start: String? = nil
+    var end: String? = nil
+    /// 活动 / 截止 / 提醒
+    var kind: String = "活动"
+    var location: String = ""
+    var note: String = ""
+
+    var isDeadline: Bool { kind == "截止" }
+    var sortKey: String { start ?? "00:00" }
+    var day: Date? { Adjustment(kind: .add, date: date, name: "").day }
+
+    var timeText: String {
+        if isDeadline { return start.map { "\($0) 截止" } ?? "当天截止" }
+        guard let s = start else { return "全天" }
+        if let e = end { return "\(s)–\(e)" }
+        return s
+    }
+
+    /// 距今天几天（今天 = 0，过去为负）
+    func daysFrom(_ now: Date) -> Int {
+        guard let d = day else { return 0 }
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: d)).day ?? 0
+    }
+}
+
 struct Adjustment: Codable, Identifiable, Hashable {
     enum Kind: String, Codable { case cancel, add }
     var id: UUID = UUID()
@@ -91,6 +124,17 @@ struct Timetable: Codable {
     var courses: [Course]
     /// 临时调课：某一天停某节课 / 加某节课（换教室、调到别的时间 = 停 + 加）
     var adjustments: [Adjustment]? = nil
+    /// 日程（不属于课表的事：活动、会议、截止、提醒），显示在月历日程小组件里
+    var agenda: [AgendaItem]? = nil
+    func agenda(on day: Date) -> [AgendaItem] {
+        let k = Adjustment.key(day)
+        return (agenda ?? []).filter { $0.date == k }.sorted { $0.sortKey < $1.sortKey }
+    }
+    var upcomingAgenda: [AgendaItem] {
+        let today = Adjustment.key(Date())
+        return (agenda ?? []).filter { $0.date >= today }.sorted { ($0.date, $0.sortKey) < ($1.date, $1.sortKey) }
+    }
+
     /// 课程色块用柔和彩色（nil / false = 黑白）
     var colorful: Bool? = nil
     /// 考试（旧版本保存的数据里没有这个字段，所以是可选的）

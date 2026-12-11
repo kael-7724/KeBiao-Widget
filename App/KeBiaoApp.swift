@@ -71,6 +71,8 @@ struct ContentView: View {
                         .controlSize(.large)
                     }
 
+                    if !model.timetable.upcomingAgenda.isEmpty { agendaSection }
+
                     if !model.timetable.examList.isEmpty { examSection }
 
                     AdjustmentList()
@@ -173,6 +175,44 @@ struct ContentView: View {
 
     private func shift(_ d: Int) {
         shownDate = Calendar.current.date(byAdding: .day, value: d, to: shownDate) ?? shownDate
+    }
+
+    /// 日程：方案 C 的倒计时卡片样式，最近的一条白底高亮
+    private var agendaSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("日程（长按可删除）").font(.headline)
+            ForEach(Array(model.timetable.upcomingAgenda.prefix(20).enumerated()), id: \.element.id) { i, it in
+                let n = it.daysFrom(Date())
+                let hero = i == 0
+                HStack(spacing: 14) {
+                    VStack(spacing: 0) {
+                        Text(n == 0 ? "今天" : "\(n)")
+                            .font(.system(size: n == 0 ? 20 : (hero ? 38 : 30), weight: .bold, design: .rounded).monospacedDigit())
+                        if n > 0 { Text(it.isDeadline ? "天截止" : "天后").font(.caption2.weight(.semibold)).opacity(0.6) }
+                    }
+                    .frame(width: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(it.kind).font(.caption2.weight(.bold)).opacity(0.5)
+                        Text(it.title).font(.body.weight(.semibold))
+                        Text((it.day?.formatted(.dateTime.month().day().weekday()) ?? it.date) + "  " + it.timeText
+                             + (it.location.isEmpty ? "" : " · " + it.location))
+                            .font(.caption).opacity(0.6)
+                    }
+                    Spacer()
+                }
+                .padding(14)
+                .foregroundStyle(hero ? Color.black : Color.white)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    if hero { shape.fill(Color.white) }
+                    else if it.isDeadline { shape.strokeBorder(Color.white, lineWidth: 1.2) }
+                    else { shape.fill(Color.white.opacity(0.1)) }
+                }
+                .contextMenu {
+                    Button("删除", role: .destructive) { model.timetable.agenda?.removeAll { $0.id == it.id } }
+                }
+            }
+        }
     }
 
     private var examSection: some View {

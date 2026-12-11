@@ -360,9 +360,55 @@ struct ExamWidget: Widget {
     }
 }
 
+// MARK: - 月历日程（可交互：点日期看当天日程）
+
+struct AgendaEntry: TimelineEntry {
+    let date: Date
+    let timetable: Timetable
+    let monthOffset: Int
+    let selectedKey: String?
+}
+
+struct AgendaProvider: TimelineProvider {
+    func placeholder(in context: Context) -> AgendaEntry {
+        AgendaEntry(date: .now, timetable: DefaultSchedule.timetable, monthOffset: 0, selectedKey: nil)
+    }
+    func getSnapshot(in context: Context, completion: @escaping (AgendaEntry) -> Void) {
+        completion(AgendaEntry(date: .now, timetable: TimetableStore.load(),
+                               monthOffset: AgendaWidgetState.monthOffset, selectedKey: AgendaWidgetState.selectedKey))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<AgendaEntry>) -> Void) {
+        let t = TimetableStore.load()
+        TimetableStore.widgetHeartbeat(t)
+        let now = Date()
+        let entry = AgendaEntry(date: now, timetable: t,
+                                monthOffset: AgendaWidgetState.monthOffset, selectedKey: AgendaWidgetState.selectedKey)
+        // 点选 15 分钟后回到今天；过了零点换日期
+        let cal = Calendar.current
+        let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))!
+        let reset = now.addingTimeInterval(15 * 60 + 5)
+        let back = AgendaEntry(date: reset, timetable: t, monthOffset: 0, selectedKey: nil)
+        completion(Timeline(entries: [entry, back], policy: .after(min(midnight, reset.addingTimeInterval(3600)))))
+    }
+}
+
+struct AgendaWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "AgendaWidget", provider: AgendaProvider()) { e in
+            AgendaWidgetView(timetable: e.timetable, now: e.date,
+                             monthOffset: e.monthOffset, selectedKey: e.selectedKey)
+                .containerBackground(for: .widget) { CardBackground() }
+        }
+        .configurationDisplayName("月历日程")
+        .description("点某一天，下方显示当天的日程和倒计时")
+        .supportedFamilies(weekFamilies)
+    }
+}
+
 @main
 struct CourseWidgetBundle: WidgetBundle {
     var body: some Widget {
+        AgendaWidget()
         WeekWidget()
         TodayWidget()
         ExamWidget()

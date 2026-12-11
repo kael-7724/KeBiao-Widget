@@ -55,6 +55,17 @@ struct Render {
         save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 600, "xl-portrait")
         save(WeekGridView(timetable: t, date: now, periodRange: 1...11, now: now), 364, 600, "xl-light", .light)
         save(WeekGridView(timetable: t, date: now, periodRange: 1...4, now: now), 364, 382, "large-light", .light)
+        t.agenda = [
+            AgendaItem(title: "示例：社团招新面试", date: "2026-12-15", start: "18:30", end: "20:00", location: "学生活动中心"),
+            AgendaItem(title: "示例：大作业提交", date: "2026-12-15", start: "23:59", kind: "截止"),
+            AgendaItem(title: "示例：班会", date: "2026-12-17", start: "12:30", end: "13:10", location: "C302"),
+            AgendaItem(title: "示例：交报名表", date: "2026-12-22", kind: "截止"),
+            AgendaItem(title: "示例：体检", date: "2026-12-12", start: "09:00", location: "校医院"),
+        ]
+        let today = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 10))!
+        save(AgendaWidgetView(timetable: t, now: today, selectedKey: "2026-12-15").padding(16), 364, 600, "agenda-xl")
+        save(AgendaWidgetView(timetable: t, now: today, selectedKey: "2026-12-15").padding(16), 364, 600, "agenda-xl-light", .light)
+        save(AgendaWidgetView(timetable: t, now: today).padding(16), 364, 382, "agenda-large")
         var c = t; c.colorful = true
         save(WeekGridView(timetable: c, date: now, periodRange: 1...11, now: now), 364, 600, "xl-colorful")
     }
