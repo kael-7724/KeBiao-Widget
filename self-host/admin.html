@@ -2,181 +2,215 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gist 账号管理</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>账号 · Gist</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script>try{var m=document.cookie.match(/(?:^|; )gist_theme=(light|dark)/);if(m)document.documentElement.dataset.theme=m[1]}catch(e){}</script>
+<!-- The site's own stylesheet: colours, fonts and the light/dark themes are shared, so this page always matches. -->
+<link rel="stylesheet" href="{{SITE_CSS}}">
 <style>
-  :root { --bg:#f7f6f3; --card:#fff; --ink:#1f1f1c; --muted:#6b6a64; --line:#e4e2dc; --accent:#2f5d50; --danger:#a33a2c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#171716; --card:#21211f; --ink:#ecebe6; --muted:#a3a19a; --line:#34332f; --accent:#7fb7a4; --danger:#e27b6c; } }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
-  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
-  h1 { font-size:22px; margin:0 0 4px; }
-  p.lead { color:var(--muted); margin:0 0 24px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
-  h2 { font-size:16px; margin:0 0 12px; }
-  form { display:flex; gap:8px; flex-wrap:wrap; }
-  input { flex:1 1 200px; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; }
-  button { padding:9px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; cursor:pointer; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  button.danger { color:var(--danger); }
-  .hint { color:var(--muted); font-size:13px; margin-top:8px; }
-  .user { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); flex-wrap:wrap; }
-  .user:first-child { border-top:0; }
-  .user .name { font-weight:600; }
-  .user .meta { color:var(--muted); font-size:13px; }
-  .actions { display:flex; gap:8px; }
-  .result { display:none; border-color:var(--accent); }
-  .result pre { white-space:pre-wrap; word-break:break-all; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px; margin:8px 0; font:13px/1.6 ui-monospace,Menlo,Consolas,monospace; }
-  .empty { color:var(--muted); }
-  .error { color:var(--danger); }
-  *{scrollbar-width:none} *::-webkit-scrollbar{display:none}
+  body { font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; height: 53px; align-items: center; padding: 0 var(--page-gutter); border-bottom: 1px solid var(--border); background: var(--background); }
+  .icon { display: grid; place-items: center; width: 38px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: background-color .18s, color .18s; }
+  .icon:hover, .icon:focus-visible { background: var(--accent); color: var(--foreground); outline: none; }
+  .icon.danger:hover { color: var(--destructive); }
+  svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  :root:not([data-theme="light"]) .sun, :root[data-theme="light"] .moon { display: none; }
+  main { max-width: 720px; margin: 0 auto; padding: 36px 20px 96px; }
+  h1 { margin: 0 0 26px; font-family: var(--serif-en); font-size: clamp(30px, 4vw, 40px); font-weight: 500; line-height: 1.15; letter-spacing: -.01em; }
+  h1 small { margin-left: 10px; font: 500 14px/1 var(--font-sans, system-ui); letter-spacing: 0; color: var(--muted-foreground); vertical-align: .45em; }
+  .panel { border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; margin-bottom: 14px; animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
+  .panel:nth-of-type(2) { animation-delay: .05s; } .panel:nth-of-type(3) { animation-delay: .1s; } .panel:nth-of-type(4) { animation-delay: .15s; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+  .head span { font-size: 12px; color: var(--muted-foreground); }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--foreground); font: inherit; font-size: 16px; transition: border-color .15s; }
+  input::placeholder { color: var(--muted-foreground); }
+  input:hover { border-color: var(--input); } input:focus { outline: none; border-color: var(--foreground); }
+  .btn { flex: none; height: 44px; padding: 0 18px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--foreground); font: inherit; font-weight: 600; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s, transform .15s; }
+  .btn:hover { background: var(--accent); } .btn:active { transform: scale(.97); }
+  .btn:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+  .btn.solid { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
+  .btn.solid:hover { background: transparent; color: var(--foreground); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .note { margin: 10px 0 0; font-size: 13px; color: var(--muted-foreground); }
+  .error { margin: 10px 0 0; font-size: 13px; color: var(--destructive); } .error:empty { display: none; }
+  .user { display: flex; align-items: center; gap: 4px; padding: 11px 0; border-top: 1px solid var(--hairline); }
+  .user:first-child { border-top: 0; padding-top: 0; } .user:last-child { padding-bottom: 0; }
+  .user .who { flex: 1; min-width: 0; }
+  .user .name { overflow: hidden; text-overflow: ellipsis; font-family: var(--serif-en); font-size: 20px; font-weight: 600; line-height: 1.25; }
+  .user .meta { font-size: 12px; color: var(--muted-foreground); }
+  .result { border-color: var(--foreground); }
+  .result pre { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--muted); white-space: pre-wrap; word-break: break-all; font: 13px/1.75 var(--font-sans, system-ui); user-select: all; }
+  dialog { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--popover); color: var(--foreground); box-shadow: var(--shadow-float); }
+  dialog[open] { animation: rise .34s cubic-bezier(.22,1,.36,1); }
+  dialog::backdrop { background: var(--scrim); }
+  dialog h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; } dialog p { margin: 0 0 20px; font-size: 14px; color: var(--muted-foreground); }
+  dialog div { display: flex; justify-content: flex-end; gap: 8px; }
+  [hidden] { display: none !important; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { .panel, dialog[open] { animation: none; } }
+  * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; }
 </style>
 </head>
 <body>
+<header class="bar">
+  <a class="icon" href="/" aria-label="返回阅读" title="返回阅读"><svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></a>
+  <button class="icon" id="theme" type="button" aria-label="切换白天黑夜" title="切换白天黑夜"><svg class="moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+</header>
 <main>
-  <h1>Gist 账号管理</h1>
-  <p class="lead">给朋友开账号。每个账号的文章、单词本、句子本和 DeepSeek/墨墨连接都是分开的，互相看不到。</p>
+  <h1>账号<small id="count"></small></h1>
 
-  <section class="result" id="result">
-    <h2 id="result-title">账号已创建</h2>
-    <p id="result-note"></p>
+  <section class="panel result" id="result" hidden>
+    <div class="head"><h2 id="result-title"></h2></div>
     <pre id="result-text"></pre>
-    <button id="copy" type="button">复制</button>
+    <p class="note" id="result-note"></p>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn solid" id="copy" type="button">复制</button><button class="btn" id="result-close" type="button">收起</button></div>
   </section>
 
-  <section>
-    <h2>新建账号</h2>
+  <section class="panel">
+    <div class="head"><h2>新建账号</h2></div>
     <form id="create">
-      <input id="username" name="username" placeholder="用户名，例如 xiaoming" autocomplete="off" required pattern="[a-z0-9_-]{2,32}">
-      <button class="primary" type="submit">创建</button>
+      <input id="username" name="username" placeholder="用户名" aria-label="用户名" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9_\-]{2,32}" title="2–32 位小写字母、数字、- 或 _">
+      <button class="btn solid" type="submit">创建</button>
     </form>
-    <div class="hint">只能用小写字母、数字、- 和 _，2–32 位。初始密码和用户名相同。</div>
-    <div class="hint error" id="create-error"></div>
+    <p class="note">小写字母、数字、- 和 _，2–32 位。初始密码和用户名相同。</p>
+    <p class="error" id="create-error" role="alert"></p>
   </section>
 
-  <section>
-    <h2>共享 DeepSeek Key</h2>
-    <p class="hint" id="shared-state">加载中…</p>
+  <section class="panel">
+    <div class="head"><h2>朋友</h2></div>
+    <div id="list"><p class="note" style="margin:0">加载中…</p></div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>共享 DeepSeek Key</h2><span id="shared-state"></span></div>
     <form id="shared">
-      <input id="shared-key" type="password" placeholder="粘贴 DeepSeek API Key（sk- 开头）" autocomplete="off">
-      <button class="primary" type="submit">保存</button>
+      <input id="shared-key" type="password" placeholder="粘贴 API Key" aria-label="DeepSeek API Key" autocomplete="off">
+      <button class="btn solid" type="submit">保存</button>
+      <button class="btn" id="shared-remove" type="button" hidden>移除</button>
     </form>
-    <div class="hint">没有填自己 Key 的账号都会用这个 Key 翻译和生成联想，费用从这个 Key 的余额里扣。朋友填了自己的 Key 后就改用他自己的。</div>
-    <div class="hint error" id="shared-error"></div>
-    <button id="shared-remove" type="button" style="display:none">移除共享 Key</button>
-  </section>
-
-  <section>
-    <h2>朋友的账号</h2>
-    <div id="list"><div class="empty">加载中…</div></div>
+    <p class="note">没填自己 Key 的账号都用这个，费用从它的余额里扣。</p>
+    <p class="error" id="shared-error" role="alert"></p>
   </section>
 </main>
+
+<dialog id="ask" aria-labelledby="ask-title"><h3 id="ask-title"></h3><p id="ask-text"></p><div><button class="btn" id="ask-no" type="button">取消</button><button class="btn solid" id="ask-yes" type="button"></button></div></dialog>
+
 <script>
 const site = location.origin;
 const $ = (id) => document.getElementById(id);
 
-async function api(body) {
-  const res = await fetch("/admin/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+$("theme").onclick = () => {
+  const root = document.documentElement;
+  const next = root.dataset.theme === "light" ? "dark" : "light";
+  document.cookie = `gist_theme=${next}; path=/; max-age=31536000; samesite=lax`;
+  root.classList.add("theme-fade");
+  root.dataset.theme = next;
+  setTimeout(() => root.classList.remove("theme-fade"), 420);
+};
+
+// A confirmation in the site's own style. Resolves to true only when the action button is pressed.
+function ask(title, text, action) {
+  $("ask-title").textContent = title; $("ask-text").textContent = text; $("ask-yes").textContent = action;
+  $("ask").showModal();
+  $("ask-no").focus();
+  return new Promise((resolve) => {
+    const finish = (value) => { $("ask").onclose = null; $("ask").close(); resolve(value); };
+    $("ask-yes").onclick = () => finish(true);
+    $("ask-no").onclick = () => finish(false);
+    $("ask").onclose = () => resolve(false);
+  });
+}
+
+async function call(path, method, body) {
+  const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({ error: "请求失败" }));
   if (!res.ok) throw new Error(data.error || "请求失败");
   return data;
 }
+const api = (body) => call("/admin/api", "POST", body);
+const sharedApi = (method, body) => call("/api/ai/shared", method, body);
 
 function share(user, title, created = false) {
   $("result-title").textContent = title;
-  $("result-note").innerHTML = created
-    ? "把下面这段发给对方。初始密码和用户名相同，<strong>请提醒对方登录后在右上角「设置」里改密码</strong>。"
-    : "把下面这段发给对方。<strong>密码只显示这一次</strong>，关掉页面后就看不到了，忘了可以再点「重置密码」。";
+  $("result-note").textContent = created ? "把这段发给对方，提醒他登录后在「设置」里改密码。" : "把这段发给对方。密码只显示这一次，忘了可以再重置。";
   $("result-text").textContent =
 `Gist 英语精读
 网址：${site}
 用户名：${user.username}
-密码：${user.password}${created ? "（初始密码和用户名相同，登录后请在右上角「设置」里修改）" : ""}
+密码：${user.password}${created ? "（登录后请在右上角「设置」里修改）" : ""}
 
 （可选）让 ChatGPT 每天自动导入文章用的连接地址，不要公开：
 ${site}/connector/${user.importToken}/mcp`;
-  $("result").style.display = "block";
-  $("result").scrollIntoView({ behavior: "smooth" });
+  $("result").hidden = false;
+  scrollTo({ top: 0, behavior: "smooth" });
 }
-
-async function sharedApi(method, body) {
-  const res = await fetch("/api/ai/shared", { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
-  const data = await res.json().catch(() => ({ error: "请求失败" }));
-  if (!res.ok) throw new Error(data.error || "请求失败");
-  return data;
-}
+$("result-close").onclick = () => { $("result").hidden = true; $("result-text").textContent = ""; };
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("result-text").textContent); $("copy").textContent = "已复制"; }
+  catch { $("copy").textContent = "请手动复制"; }
+  setTimeout(() => { $("copy").textContent = "复制"; }, 2000);
+};
 
 function showShared(data) {
-  $("shared-state").textContent = data.configured
-    ? `已设置：sk-…${data.last4}（${new Date(data.setAt).toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })}）`
-    : "还没有设置。新账号需要自己填 Key 才能翻译。";
-  $("shared-remove").style.display = data.configured ? "inline-block" : "none";
+  $("shared-state").textContent = data.configured ? `sk-…${data.last4} · ${new Date(data.setAt).toLocaleDateString("zh-CN", { month: "long", day: "numeric" })}` : "未设置";
+  $("shared-remove").hidden = !data.configured;
 }
-
-sharedApi("GET").then(showShared).catch((e) => { $("shared-state").textContent = e.message; });
-
+sharedApi("GET").then(showShared).catch((e) => { $("shared-error").textContent = e.message; });
 $("shared").onsubmit = async (event) => {
   event.preventDefault();
   $("shared-error").textContent = "";
   const button = event.submitter;
-  button.disabled = true; button.textContent = "验证中…";
-  try {
-    showShared(await sharedApi("PUT", { apiKey: $("shared-key").value }));
-    $("shared-key").value = "";
-  } catch (e) { $("shared-error").textContent = e.message; }
+  button.disabled = true; button.textContent = "验证中";
+  try { showShared(await sharedApi("PUT", { apiKey: $("shared-key").value })); $("shared-key").value = ""; }
+  catch (e) { $("shared-error").textContent = e.message; }
   finally { button.disabled = false; button.textContent = "保存"; }
 };
-
 $("shared-remove").onclick = async () => {
-  if (!confirm("移除共享 Key？没有自己 Key 的账号将不能翻译。")) return;
-  try { showShared(await sharedApi("DELETE")); } catch (e) { alert(e.message); }
+  if (!await ask("移除共享 Key？", "没有自己 Key 的账号将不能翻译。", "移除")) return;
+  try { showShared(await sharedApi("DELETE")); } catch (e) { $("shared-error").textContent = e.message; }
 };
 
-$("copy").onclick = async () => {
-  try { await navigator.clipboard.writeText($("result-text").textContent); $("copy").textContent = "已复制"; }
-  catch { $("copy").textContent = "请手动选择复制"; }
-  setTimeout(() => { $("copy").textContent = "复制"; }, 2000);
+const ICONS = {
+  reset: '<svg viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>',
+  remove: '<svg viewBox="0 0 24 24"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
 };
+function iconButton(kind, label, run) {
+  const button = document.createElement("button");
+  button.type = "button"; button.className = `icon${kind === "remove" ? " danger" : ""}`; button.innerHTML = ICONS[kind];
+  button.title = label; button.setAttribute("aria-label", label); button.onclick = run;
+  return button;
+}
+function failed(error) { $("list-error")?.remove(); const p = document.createElement("p"); p.id = "list-error"; p.className = "error"; p.textContent = error.message; $("list").append(p); }
 
 function render(users) {
-  const list = $("list");
-  list.innerHTML = "";
-  if (!users.length) { list.innerHTML = '<div class="empty">还没有朋友的账号。</div>'; return; }
-  for (const u of users) {
+  $("count").textContent = users.length;
+  $("list").innerHTML = users.length ? "" : '<p class="note" style="margin:0">还没有朋友的账号</p>';
+  for (const user of users) {
     const row = document.createElement("div");
     row.className = "user";
-    const info = document.createElement("div");
-    info.innerHTML = '<div class="name"></div><div class="meta"></div>';
-    info.querySelector(".name").textContent = u.username;
-    info.querySelector(".meta").textContent = `创建于 ${u.createdAt.slice(0, 10)}`;
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const reset = document.createElement("button");
-    reset.textContent = "重置密码";
-    reset.onclick = async () => {
-      if (!confirm(`给 ${u.username} 换一个新密码？旧密码和已登录的设备会立即失效。`)) return;
-      try { share(await api({ action: "reset", username: u.username }), "密码已重置"); } catch (e) { alert(e.message); }
-    };
-    const del = document.createElement("button");
-    del.className = "danger";
-    del.textContent = "删除";
-    del.onclick = async () => {
-      if (!confirm(`删除账号 ${u.username}？对方将无法登录，他的文章和单词也会一起永久删除，无法恢复。`)) return;
-      try { await api({ action: "delete", username: u.username }); load(); } catch (e) { alert(e.message); }
-    };
-    actions.append(reset, del);
-    row.append(info, actions);
-    list.append(row);
+    row.innerHTML = '<div class="who"><div class="name"></div><div class="meta"></div></div>';
+    row.querySelector(".name").textContent = user.username;
+    row.querySelector(".meta").textContent = user.createdAt.slice(0, 10);
+    row.append(
+      iconButton("reset", `重置 ${user.username} 的密码`, async () => {
+        if (!await ask(`重置 ${user.username} 的密码？`, "旧密码和已登录的设备会立即失效。", "重置")) return;
+        try { share(await api({ action: "reset", username: user.username }), "密码已重置"); } catch (e) { failed(e); }
+      }),
+      iconButton("remove", `删除 ${user.username}`, async () => {
+        if (!await ask(`删除 ${user.username}？`, "对方将无法登录，他的文章和单词会一起永久删除，无法恢复。", "删除")) return;
+        try { await api({ action: "delete", username: user.username }); load(); } catch (e) { failed(e); }
+      }),
+    );
+    $("list").append(row);
   }
 }
-
 async function load() {
-  try { render((await api({ action: "list" })).users); }
-  catch (e) { $("list").innerHTML = ""; const d = document.createElement("div"); d.className = "error"; d.textContent = e.message; $("list").append(d); }
+  try { render((await api({ action: "list" })).users); } catch (e) { $("list").innerHTML = ""; failed(e); }
 }
-
 $("create").onsubmit = async (event) => {
   event.preventDefault();
   $("create-error").textContent = "";
@@ -187,7 +221,6 @@ $("create").onsubmit = async (event) => {
     load();
   } catch (e) { $("create-error").textContent = e.message; }
 };
-
 load();
 </script>
 </body>

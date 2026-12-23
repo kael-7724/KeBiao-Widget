@@ -63,7 +63,7 @@ type ReviewStats = {
   memory: { fresh: number; learning: number; familiar: number; mastered: number };
   hardest: Array<{ id: number; text: string; translation: string; lapses: number; recall: number | null }>;
 };
-type Stats = { review?: ReviewStats; today: string; days: StatsDay[]; streak: number; todaySeconds: number; weekSeconds: number; totalSeconds: number; totalDays: number; topArticles: Array<{ id: number; title: string; shortTitle?: string; seconds: number }> };
+type Stats = { review?: ReviewStats; phraseReview?: ReviewStats; today: string; days: StatsDay[]; streak: number; todaySeconds: number; weekSeconds: number; totalSeconds: number; totalDays: number; topArticles: Array<{ id: number; title: string; shortTitle?: string; seconds: number }> };
 
 function minutes(seconds: number) {
   return Math.floor(seconds / 60);
@@ -108,15 +108,18 @@ const MEMORY_STAGES = [
 ] as const;
 
 function countMax(value: number) {
-  for (const step of [5, 10, 20, 30, 50, 80, 100, 150, 200, 300]) if (value <= step) return step;
+  for (const step of [4, 10, 20, 30, 50, 80, 100, 150, 200, 300]) if (value <= step) return step;
   return Math.ceil(value / 100) * 100;
 }
 
 // Flashcard reviews: today, the last 30 days, how well the kaoyan words are remembered, and the words most often forgotten.
-function ReviewSection({ review, today }: { review: ReviewStats; today: string }) {
+// The word book and the phrase book each get their own section.
+function ReviewSection({ review, today, kind = "word" }: { review: ReviewStats; today: string; kind?: "word" | "phrase" }) {
+  const phrase = kind === "phrase";
+  const title = phrase ? "词组翻卡" : "单词翻卡";
   const [hovered, setHovered] = useState<number | null>(null);
   if (!review.cards) {
-    return <section className="stats-section"><div className="stats-section-head"><h2>翻卡复习</h2></div><p className="stats-empty">单词本里收藏了单词表里的词之后，就能翻卡复习，这里会记录你的复习情况</p></section>;
+    return <section className="stats-section"><div className="stats-section-head"><h2>{title}</h2></div><p className="stats-empty">{phrase ? "词组本里收藏了词组之后，就能翻卡复习，这里会记录你的复习情况" : "单词本里收藏了单词表里的词之后，就能翻卡复习，这里会记录你的复习情况"}</p></section>;
   }
   const scaleMax = countMax(Math.max(...review.days.map((day) => day.good + day.again), 4));
   const todayTotal = review.today.good + review.today.again;
@@ -124,7 +127,7 @@ function ReviewSection({ review, today }: { review: ReviewStats; today: string }
   const anyReviews = review.days.some((day) => day.good + day.again > 0);
   return (
     <section className="stats-section review-section">
-      <div className="stats-section-head"><h2>翻卡复习</h2><span>{review.cards} 张卡</span></div>
+      <div className="stats-section-head"><h2>{title}</h2><span>{review.cards} 张卡</span></div>
       <div className="review-tiles">
         <div className="review-tile"><span>今天翻了</span><strong>{todayTotal}<small>张</small></strong><em>{todayTotal ? `记得 ${review.today.good} · 忘了 ${review.today.again}` : "今天还没翻卡"}</em></div>
         <div className="review-tile"><span>近 7 天记住率</span><strong>{review.weekRecall === null ? "—" : Math.round(review.weekRecall * 100)}{review.weekRecall !== null && <small>%</small>}</strong><em>{review.weekTotal ? `共 ${review.weekTotal} 次翻卡` : "最近 7 天没有翻卡"}</em></div>
@@ -173,7 +176,7 @@ function ReviewSection({ review, today }: { review: ReviewStats; today: string }
       </> : <p className="stats-empty">从今天起，每次翻卡都会记在这里</p>}
 
       {review.hardest.length > 0 && <>
-        <div className="stats-section-head review-chart-head"><h3>最常忘的词</h3><span>忘的次数</span></div>
+        <div className="stats-section-head review-chart-head"><h3>{phrase ? "最常忘的词组" : "最常忘的词"}</h3><span>忘的次数</span></div>
         <ol className="review-hard">{review.hardest.map((word) => (
           <li key={word.id}><span className="review-word">{word.text}</span><span className="review-zh">{word.translation}</span>
             <span className="review-lapses" title={word.recall === null ? undefined : `现在记住的把握约 ${Math.round(word.recall * 100)}%`}>{Array.from({ length: Math.min(word.lapses, 8) }, (_, index) => <i key={index} />)}<b>{word.lapses}</b></span></li>
@@ -251,6 +254,7 @@ export function ReadingStats({ active, onOpenArticle, children }: { active: bool
       {children}
 
       {stats.review && <ReviewSection review={stats.review} today={stats.today} />}
+      {stats.phraseReview && <ReviewSection review={stats.phraseReview} today={stats.today} kind="phrase" />}
 
       <div className="stats-columns">
         <section className="stats-section">

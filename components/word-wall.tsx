@@ -615,7 +615,7 @@ export function WordWall({ pool, onReview, onClose }: { pool: WallWord[]; onRevi
         >
           <span className="ww-face ww-back" ref={(el) => { if (el) backs.current.set(word.id, el); else backs.current.delete(word.id); }} />
           <span className={`ww-face ww-front${lifted?.id === word.id && lifted.zh ? " show-zh" : ""}`} ref={(el) => { if (el) fronts.current.set(word.id, el); else fronts.current.delete(word.id); }}>
-            <span className="ww-en" lang="en">{word.text}</span>
+            <span className={`ww-en${word.text.length > 24 ? " is-longer" : word.text.length > 13 ? " is-long" : ""}`} lang="en">{word.text}</span>
             <span className="ww-zh">{word.translation}</span>
           </span>
         </button>

@@ -18,7 +18,7 @@ const sessionMaxAge = 60 * 60 * 24 * 365;
 const usernamePattern = /^[a-z0-9_-]{2,32}$/;
 const ownedTables = [
   "article_translations", "word_ai_enrichments", "saved_words", "saved_sentences",
-  "articles", "ai_connections", "maimemo_connections", "baidu_translation_connections", "reading_daily",
+  "articles", "ai_connections", "maimemo_connections", "baidu_translation_connections", "reading_daily", "word_reviews",
 ];
 
 function safeEqual(a, b) {
