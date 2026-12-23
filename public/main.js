@@ -109,7 +109,7 @@ function frame(t){raf=0;const dt=Math.min(.034,(t-last)/1000||.016);last=t;
   if(document.body.offsetHeight!=pageH||document.documentElement.clientWidth!=vw){place(false);fit()}
   const edge=scrollY+vh>=pageH-4?1e9:scrollY+vh*.8;let goal=0;{let a=0,b=TOTAL;while(a<b){const m=a+b>>1;need[m]<=edge?a=m+1:b=m}goal=a}
   if(head<goal){head=still.matches?goal:Math.min(goal,head+Math.max(360,(goal-head)*2.1)*dt);dirty=true}
-  if(!calm||hold.on){const k=Math.max(1,Math.round(dt*120));for(let i=0;i<k;i++)step(1/120);let v=0;for(let i=0;i<head;i+=5)v=Math.max(v,Math.abs(vx[i])+Math.abs(vy[i]));if(!hold.on&&drift<.05&&v<1){dx.fill(0);dy.fill(0);vx.fill(0);vy.fill(0);drift=0;calm=true}dirty=true;$('drift').textContent=drift.toFixed(1)}
+  if(!calm||hold.on){const k=Math.max(1,Math.round(dt*120));for(let i=0;i<k;i++)step(1/120);let v=0;for(let i=0;i<head;i+=5)v=Math.max(v,Math.abs(vx[i])+Math.abs(vy[i]));if(!hold.on&&drift<.05&&v<1){dx.fill(0);dy.fill(0);vx.fill(0);vy.fill(0);drift=0;calm=true}dirty=true}
   if(dirty||scrollY-cTop<vh*.12&&cTop>0||cTop+cH-scrollY-vh<vh*.12&&cTop+cH<pageH-1){dirty=false;paint()}
   if(head<goal||!calm||hold.on)raf=requestAnimationFrame(frame)}
 function kick(){for(let i=0;calm&&i<TOTAL;i+=3)if(dx[i]||dy[i]||vx[i]||vy[i])calm=false;if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
@@ -191,5 +191,4 @@ $('court').addEventListener('pointermove',()=>{if(!ballRaf)ballRaf=requestAnimat
 
 const inkSize=()=>{demo.size();spark.size();ballSize()};
 place(false);fit();inkSize();
-if(matchMedia('(pointer:coarse)').matches)$('hint').textContent='横着扯一下这条线，松手后它会回到原位。';
 document.fonts?.ready.then(()=>{place(false);kick()});

@@ -1,7 +1,7 @@
 @font-face{font-family:Grotesk;src:url(/fonts/grotesk.woff2) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Reader;src:url(/fonts/newsreader.woff2) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=7bf0738c) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=206cd27b) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=e9ddb21c) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=b0fe7b19) format("woff2");font-weight:900;font-display:swap}
 :root{color-scheme:light dark;
   --paper:#f4f6fb;--text:#0d1020;--soft:#545a72;--pen:#1f36e6;--cell:#e3e7f3;--block:#0d1020;--on:#f4f6fb;--past:#c3c9dd;--onpast:#545a72;
   --pad:clamp(26px,7vw,112px)}
@@ -22,11 +22,8 @@ nav a{text-decoration:none;padding:8px 0}
 
 .hero{touch-action:pan-y}
 .sign{display:block;width:min(100%,1040px,112vh);aspect-ratio:560/300;margin-top:clamp(8px,3vh,40px)}
-.intro{display:grid;grid-template-columns:7fr 5fr;gap:28px 48px;align-items:end;margin-top:clamp(24px,5vh,56px)}
+.intro{margin-top:clamp(24px,5vh,56px)}
 .lead{font-size:clamp(24px,2.7vw,38px);line-height:1.45;font-weight:900}
-.law{color:var(--soft)}
-.law [lang]{color:var(--text)}
-.drift b{display:inline-block;min-width:3.2em;text-align:right;font-weight:400;color:var(--pen)}
 
 .turn{height:clamp(190px,30vh,320px)}
 .say{display:grid;grid-template-columns:7fr 5fr;gap:20px 48px;align-items:end}
@@ -93,7 +90,7 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
   #send{flex-direction:column}
   nav{column-gap:18px}
   body{font-size:17px}
-  .intro,.say{grid-template-columns:1fr}
+  .say{grid-template-columns:1fr}
   .grid{font-size:13px;grid-template-columns:2.8em repeat(5,1fr)}
   .grid .t{font-size:12px}
   nav a{padding:10px 0}
