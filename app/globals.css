@@ -357,6 +357,13 @@ button{touch-action:manipulation}
 .pick-meta{flex:1;min-width:0;font-size:12px;line-height:1.45;color:var(--muted-foreground)}
 .pick-action{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:999px;border:1px solid var(--border)}
 .pick-card:not(.is-added):hover .pick-action{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+.pick-list li{position:relative}
+.pick-list .can-manage .pick-head{padding-right:36px}
+.pick-delete{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;height:28px;padding:0 6px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--muted-foreground);font-family:var(--font-sans,system-ui,sans-serif);font-size:12px;font-weight:400;line-height:1;cursor:pointer;transition:color .2s,background-color .2s,border-color .2s}
+.pick-delete:hover{color:var(--foreground);border-color:var(--border)}
+.pick-delete:disabled{cursor:progress}
+.pick-delete.is-armed{background:var(--foreground);color:var(--background);border-color:var(--foreground);padding:0 10px}
+.pick-list .pick-delete{position:absolute;top:15px;right:14px}
 .pick-title{font-family:Georgia,"Times New Roman",serif;font-size:18px;line-height:1.35;font-weight:600}
 .pick-excerpt{font-size:13px;line-height:1.6;color:var(--muted-foreground);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .settings-dialog{gap:0}
