@@ -13,7 +13,7 @@ $('passage').onclick=e=>{const w=e.target.dataset?.w;if(w){gloss(w);reroute()}};
 
 /* ---------- 课表 ---------- */
 const SLOTS=[['08:30','09:15'],['09:20','10:05'],['10:25','11:10'],['11:15','12:00'],['13:50','14:35'],['14:40','15:25'],['15:45','16:30'],['16:35','17:20'],['18:20','19:05'],['19:10','19:55'],['20:00','20:45']].map(s=>s.map(t=>t.split(':').reduce((h,m)=>h*60+ +m)));
-const CLASS=[[1,1,2,'模拟电路'],[1,5,6,'大学英语'],[1,9,11,'考研数学'],[2,3,4,'信号与系统'],[2,7,8,'体育'],[3,1,2,'半导体器件'],[3,5,7,'电路实验'],[4,3,4,'模拟电路'],[4,5,6,'信号与系统'],[4,9,10,'选修课'],[5,1,2,'数字电路'],[5,3,4,'半导体器件']];
+const CLASS=[[1,1,2,'高等数学'],[1,5,6,'大学英语'],[1,9,11,'电影欣赏'],[2,3,4,'大学物理'],[2,7,8,'体育'],[3,1,2,'线性代数'],[3,5,7,'物理实验'],[4,3,4,'高等数学'],[4,5,6,'大学物理'],[4,9,10,'选修课'],[5,1,2,'程序设计'],[5,3,4,'线性代数']];
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0'),row=p=>p+1+(p>4)+(p>8);
 {let h='<span></span>';'一二三四五'.split('').forEach((d,i)=>h+=`<span class="d" data-d="${i+1}">${d}</span>`);
  SLOTS.forEach((s,i)=>{h+=`<span class="t" data-p="${i}" style="grid-area:${row(i+1)}/1">${hm(s[0])}</span>`;for(let d=1;d<6;d++)h+=`<span class="e" style="grid-area:${row(i+1)}/${d+1}"></span>`});
@@ -41,7 +41,7 @@ setInterval(()=>{if(!peek&&clock!=real()){clock=real();showTime();reroute()}},50
 // 签名是一笔写成的 kael，单位是设计稿坐标，基线 y=0
 const SIGN=[[-40,-2],[-12,-4],[18,-24],[48,-82],[72,-158],[84,-218],[74,-246],[56,-232],[47,-180],[42,-100],[38,-34],[37,-4],[42,-26],[56,-66],[80,-96],[104,-98],[110,-78],[94,-58],[68,-50],[88,-40],[106,-14],[130,-2],[158,-16],[184,-52],[210,-82],[236,-92],[238,-101],[222,-105],[199,-93],[180,-54],[180,-20],[196,-3],[218,-16],[238,-52],[248,-90],[244,-48],[250,-12],[268,-2],[292,-16],[318,-48],[336,-80],[330,-100],[312,-96],[301,-68],[302,-30],[318,-6],[342,-4],[366,-28],[392,-88],[414,-166],[424,-222],[414,-248],[397,-232],[388,-172],[384,-92],[388,-30],[404,-3],[430,-1],[466,-8],[510,-5]];
 const HEART=[[-.5,.40],[-.22,.44],[0,.5],[-.2,.3],[-.42,.06],[-.5,-.2],[-.4,-.42],[-.2,-.46],[-.05,-.34],[0,-.16],[.06,-.34],[.22,-.47],[.42,-.42],[.5,-.2],[.42,.06],[.2,.3],[0,.5],[.24,.45],[.55,.42]];
-const N={hero:900,t1:300,write:260,t2:300,gist:620,t3:300,week:420,t4:300,heart:520},TOTAL=Object.values(N).reduce((a,b)=>a+b);
+const N={hero:900,t1:300,write:260,t2:300,gist:620,t3:300,week:420,t4:300,play:420,t5:300,log:1100,idea:260,t6:300,heart:520},TOTAL=Object.values(N).reduce((a,b)=>a+b);
 const X=new Float32Array(TOTAL),Y=new Float32Array(TOTAL),W=new Float32Array(TOTAL),need=new Float32Array(TOTAL),dx=new Float32Array(TOTAL),dy=new Float32Array(TOTAL),vx=new Float32Array(TOTAL),vy=new Float32Array(TOTAL);
 // 向心 Catmull-Rom，转弯不打结；再按弧长均匀取 n 个点
 function smooth(P,n){const D=[];const q=[[2*P[0][0]-P[1][0],2*P[0][1]-P[1][1]],...P,[2*P.at(-1)[0]-P.at(-2)[0],2*P.at(-1)[1]-P.at(-2)[1]]];
@@ -55,10 +55,10 @@ const box=e=>{const r=(typeof e=='string'?$(e):e).getBoundingClientRect();return
 function route(){
   const wrap=box('hero'),pad=parseFloat(getComputedStyle($('hero')).paddingLeft),L=wrap.l+pad,R=wrap.r-pad,out=Math.min(pad*.55,60),lx=L-out,rx=Math.min(vw-8,R+out),turns=[...document.querySelectorAll('[data-turn]')].map(box);
   // 从右边绕回左边：右侧下行，斜着回来，再贴着左边走到下一处
-  const back=(from,T,y)=>{const rr=Math.min(46,out*1.1),y0=T.t+T.h*.12,ym=T.t+T.h*.5,y1=T.t+T.h*.88,mid=[(L+R)/2,ym],sl=T.h*.07,q=(R-L)*.3;
+  const back=(from,T,y,open)=>{const rr=Math.min(46,out*1.1),y0=T.t+T.h*.12,ym=T.t+T.h*.5,y1=T.t+T.h*.88,mid=[(L+R)/2,ym],sl=T.h*.07,q=(R-L)*.3;
     return[...bez(from,[from[0]+(rx-from[0])*.7,from[1]],[rx,from[1]+rr*.3],[rx,from[1]+rr*1.1],24),...bez([rx,from[1]+rr*1.1],[rx,from[1]+rr*2],[rx,y0-rr],[rx,y0],24),
       ...bez([rx,y0],[rx,y0+T.h*.3],[mid[0]+q,mid[1]-sl],mid),...bez(mid,[mid[0]-q,mid[1]+sl],[lx,y1-T.h*.3],[lx,y1]),
-      ...bez([lx,y1],[lx,y1+rr],[lx,y-rr*2],[lx,y-rr],24),...bez([lx,y-rr],[lx,y-rr*.35],[lx+rr*.35,y],[lx+rr,y],14),[lx+rr,y]]};
+      ...(open?[[lx,y1],[lx,y]]:[...bez([lx,y1],[lx,y1+rr],[lx,y-rr*2],[lx,y-rr],24),...bez([lx,y-rr],[lx,y-rr*.35],[lx+rr*.35,y],[lx+rr,y],14),[lx+rr,y]])]};
   const s=box('sign'),k=s.w/540,ox=s.l+24*k,oy=s.t+262*k,S=SIGN.map(([x,y])=>[ox+x*k,oy+y*k]);
   const heroP=smooth([[-20,oy-2],[Math.min(-10,S[0][0]-20)+4,oy-2],...S,[Math.max(R-30,S.at(-1)[0]+20),oy-3*k]],N.hero),h1=heroP.at(-1);
   for(let z=0;z<26;z++)for(const o of[0,1]){let a=heroP[0][o];for(let i=1;i<N.hero-1;i++){const c=heroP[i][o];heroP[i][o]=(a+2*c+heroP[i+1][o])/4;a=c}}
@@ -69,10 +69,16 @@ function route(){
   const a0=Math.max(start+2,cx-ex-30);g.push([a0,gy]);const loop=[];for(let i=0;i<=30;i++){const a=2.2-i/30*(Math.PI*2+.55),q=1+.05*Math.sin(i*.4);loop.push([cx+Math.cos(a)*ex*q,cy+Math.sin(a)*ey*q])}
   const gp=smooth([[start,gy],[start+(a0-start)*.5,gy],...loop.reverse().map(([x,y])=>[x,y]),...(cx+ex+34<R?[[cx+ex+20,gy+1],[R,gy]]:[[R+2,gy]])],N.gist);
   const ny=yOf(clock),kb=[];for(let i=0;i<=40;i++)kb.push([start+(R-start)*i/40,ny]);
+  const fy=box('floor').t+8,pl=[];for(let i=0;i<=60;i++)pl.push([start+(R-start)*i/60,fy]);
+  // 时间线：贴着左边往下走，每件事打一个圈，走完再拐去写灵感
+  const lg=[...document.querySelectorAll('.log li')].map(e=>box(e).t+16),lr=Math.min((out-4)/2,17),iy=box('sill').t+8,cr=Math.min(46,out*1.1),ly=[];
+  for(const y of lg){for(let i=0;i<=26;i++){const a=Math.PI-i/26*Math.PI*2;ly.push([lx+lr+lr*Math.cos(a),y+lr*Math.sin(a)+i*.12])}}
+  ly.push(...bez([lx,iy-cr],[lx,iy-cr*.35],[lx+cr*.35,iy],[lx+cr,iy],14),[lx+cr,iy]);
+  const il=[];for(let i=0;i<=60;i++){const u=i/60;il.push([start+(R-start)*u,iy+Math.sin(u*8+1)*1.5*Math.sin(u*3.14)])}
   const h=box('heart'),z=Math.min(h.h*.92,h.w*.8),hx=L+Math.min(h.w*.5,z*1.1),hy=h.t+h.h*.48,ht=smooth([[start,hy+z*.42],...HEART.map(([x,y])=>[hx+x*z*1.12,hy+y*z]),[R,hy+z*.42],[vw+30,hy+z*.42]],N.heart);
-  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],hy+z*.42),N.t4),ht];
+  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),even(pl,N.play),even(back([R,fy],turns[4],lg[0]-2,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
   // 笔画：往下走粗，往上走细，像真的笔
-  slim=lim(vw*.0028,2.2,3.6);fat=lim(s.w*.027,8.5,27);const amp=[1,.3,.06,.3,.16,.3,.05,.3,.62];
+  slim=lim(vw*.0028,2.2,3.6);fat=lim(s.w*.027,8.5,27);const amp=[1,.3,.06,.3,.16,.3,.05,.3,.05,.3,.22,.06,.3,.62];
   const F=[],V=[];P.forEach((p,j)=>p.forEach((q,i)=>{const n=p[i+1]||p[i],o=p[i-1]||p[i],a=Math.atan2(n[1]-o[1],n[0]-o[0]),down=Math.max(0,Math.sin(a+.28));F.push(q);V.push(slim+(fat-slim)*down**1.7*amp[j])}));
   for(let z=0;z<9;z++)for(let i=1;i<V.length-1;i++)V[i]=(V[i-1]+2*V[i]+V[i+1])/4;return{F,V}}
 let built=false;
@@ -118,7 +124,7 @@ addEventListener('pointermove',e=>{const mx=e.pageX-px,my=e.pageY-py;px=e.pageX;
 const drop=()=>{if(hold.on){hold.on=false;document.body.style.cursor=''}};addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
 addEventListener('scroll',kick,{passive:true});
 const again=()=>{place(false);fit();inkSize();kick()};addEventListener('resize',()=>{if(document.documentElement.clientWidth!=vw||Math.abs(innerHeight-vh)>140)again()});
-matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{color=getComputedStyle(cv).color;kick();redraw(1)});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{color=getComputedStyle(cv).color;kick();demo.draw(1);spark.draw(1);drawBall(0,0)});
 
 /* ---------- 手迹 ---------- */
 // 字形骨架来自「手迹」里用的开源字体数据，见 /hand/credits.txt
@@ -126,23 +132,64 @@ const B=Object.fromEntries([...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv
 const get=u=>shelf[u]??=fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>{delete shelf[u];return{}});
 const han=c=>/[\u3400-\u9fff]/.test(c);
 function bone(s){const T=[];let i=1;const v=()=>(B[s[i++]]*64+B[s[i++]]-1400)/1000;while(i<s.length){const n=B[s[i++]],p=[];for(let k=0;k<n;k++){const x=v(),y=v();p.push([x,y,(B[s[i++]]*2+20)/100])}T.push(p)}return T}
-const ink=$('ink'),ic=ink.getContext('2d');let strokes=[],inkRaf=0,run=0,iw=0,ih=0;
-function inkSize(){iw=ink.clientWidth;ih=ink.clientHeight;ink.width=iw*dpr;ink.height=ih*dpr;if(seen)redraw(1)}
 const rnd=()=>Math.random()*2-1;
-async function compose(text){const id=++run,cs=[...text];await Promise.all(cs.map(c=>c==' '?0:get(han(c)?`/hand/lc/${c.charCodeAt(0)%64}.json`:'/hand/latin.json')));
-  const G=await Promise.all(cs.map(async c=>{if(c==' ')return{T:[],w:.35,l:0};const s=(await get(han(c)?`/hand/lc/${c.charCodeAt(0)%64}.json`:'/hand/latin.json'))[c];if(!s)return null;const T=bone(s),xs=T.flat().map(p=>p[0]),l=Math.min(...xs);return{T,l,w:Math.max(...xs)-l}}));
-  if(id!=run)return;const ok=G.filter(Boolean),out=[];let x=.05;
-  for(const g of ok){const k=1+rnd()*.07,dy=rnd()*.035,sh=rnd()*.06,bend=rnd()*.05,q=rnd()*3;for(const p of g.T){const a=rnd()*.018,b=rnd()*.018;out.push(p.map(([u,v,w])=>[x+((u-g.l)+sh*-v+bend*Math.sin(v*4+q)*.4+a)*k,(v+dy+b+bend*Math.sin(u*4+q)*.4)*k,w]))}x+=g.w*k+.1+Math.random()*.06}
-  strokes=out;strokes.w=x;strokes.low=Math.max(.1,...out.flat().map(p=>p[1]+.04));strokes.top=Math.max(.95,...out.flat().map(p=>.04-p[1]));strokes.miss=cs.length-ok.length;redraw(still.matches?1:0)}
-function redraw(k){cancelAnimationFrame(inkRaf);const n=strokes.reduce((s,p)=>s+p.length,0);if(!n){ic.clearRect(0,0,ink.width,ink.height);return}const t0=performance.now(),dur=lim(n*5,500,2600),col=getComputedStyle(ink).color;
-  const f=t=>{const u=k?1:lim((t-t0)/dur,0,1),em=Math.min(ih/(strokes.top+strokes.low),iw/strokes.w);ic.setTransform(em*dpr,0,0,em*dpr,0,(ih-em*strokes.low)*dpr);ic.clearRect(-1,-9,iw/em+2,12);ic.lineCap='round';ic.strokeStyle=col;let m=n*u;
-    for(const p of strokes){const L=p.length;for(let i=1;i<L&&m>0;i++,m--){const e=Math.min(1,.45+i/L*4,.22+(L-i)/L*3.2);ic.lineWidth=.05*(p[i][2]+p[i-1][2])/2*e*1.15;ic.beginPath();ic.moveTo(p[i-1][0],p[i-1][1]);ic.lineTo(p[i][0],p[i][1]);ic.stroke()}m--;if(m<=0)break}
-    if(u<1)inkRaf=requestAnimationFrame(f)};inkRaf=requestAnimationFrame(f)}
-let seen=false,typing=0;
-$('text').oninput=e=>{if(e.isComposing)return;clearTimeout(typing);typing=setTimeout(()=>compose($('text').value),160)};$('text').addEventListener('compositionend',()=>{clearTimeout(typing);compose($('text').value)});
-$('form').onsubmit=e=>{e.preventDefault();compose($('text').value)};
-new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){o.disconnect();seen=true;compose($('text').value)}},{rootMargin:'0px 0px -12% 0px'}).observe(ink);
+// 一块会写字的画布；lines 行以内自动折行
+function pen(el,lines){const ic=el.getContext('2d');let rows=[],raf=0,run=0,iw=0,ih=0,ready=false;
+  async function write(text){const id=++run,cs=[...text.trim()];const src=c=>han(c)?`/hand/lc/${c.charCodeAt(0)%64}.json`:'/hand/latin.json';
+    const G=(await Promise.all(cs.map(async c=>{if(c==' ')return{T:[],w:.35,l:0};const FW={'，':',','。':'.','？':'?','！':'!','：':':','；':';','（':'(','）':')'},d=FW[c]||c,s=(await get(src(d)))[d];if(!s)return null;const T=bone(s),xs=T.flat().map(p=>p[0]),l=Math.min(...xs);return{T,l,w:Math.max(...xs)-l}}))).filter(Boolean);
+    if(id!=run)return;const est=G.reduce((s,g)=>s+g.w+.13,0),n=lim(Math.round(Math.sqrt(est*ih/iw*1.1)),1,lines),cap=est/n*1.04;rows=[];let row=[],x=.05;const end=()=>{if(row.length)rows.push({S:row,w:x});row=[];x=.05};
+    for(const g of G){if(x+g.w*.6>cap&&rows.length<n-1)end();const k=1+rnd()*.07,dy=rnd()*.035,sh=rnd()*.06,bend=rnd()*.05,q=rnd()*3;for(const p of g.T){const a=rnd()*.018,b=rnd()*.018;row.push(p.map(([u,v,w])=>[x+((u-g.l)+sh*-v+bend*Math.sin(v*4+q)*.4+a)*k,(v+dy+b+bend*Math.sin(u*4+q)*.4)*k,w]))}x+=g.w*k+.1+Math.random()*.06}
+    end();ready=true;draw(still.matches?1:0)}
+  function draw(done){cancelAnimationFrame(raf);const n=rows.reduce((s,r)=>s+r.S.reduce((a,p)=>a+p.length,0),0);if(!n){ic.clearRect(0,0,el.width,el.height);return}const t0=performance.now(),dur=lim(n*5,500,2600),col=getComputedStyle(el).color,last=rows.at(-1).S.flat(),low=Math.max(.1,...last.map(p=>p[1]+.04)),top=Math.max(.95,...rows[0].S.flat().map(p=>.04-p[1])),gap=1.12,em=Math.min(ih/(top+low+gap*(rows.length-1)),iw/Math.max(...rows.map(r=>r.w)));
+    const f=t=>{const u=done?1:lim((t-t0)/dur,0,1);ic.setTransform(1,0,0,1,0,0);ic.clearRect(0,0,el.width,el.height);ic.lineCap='round';ic.strokeStyle=col;let m=n*u;
+      rows.forEach((r,j)=>{ic.setTransform(em*dpr,0,0,em*dpr,0,(ih-em*(low+gap*(rows.length-1-j)))*dpr);for(const p of r.S){if(m<=0)break;const L=p.length;for(let i=1;i<L&&m>0;i++,m--){const e=Math.min(1,.45+i/L*4,.22+(L-i)/L*3.2);ic.lineWidth=.05*(p[i][2]+p[i-1][2])/2*e*1.15;ic.beginPath();ic.moveTo(p[i-1][0],p[i-1][1]);ic.lineTo(p[i][0],p[i][1]);ic.stroke()}m--}});
+      if(u<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
+  const size=()=>{iw=el.clientWidth;ih=el.clientHeight;el.width=iw*dpr;el.height=ih*dpr;if(ready)draw(1)};
+  return{write,size,draw}}
+const feed=(input,go)=>{let t=0;input.oninput=e=>{if(e.isComposing)return;clearTimeout(t);t=setTimeout(go,180)};input.addEventListener('compositionend',()=>{clearTimeout(t);go()})};
+const once=(el,go)=>new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){o.disconnect();go()}},{rootMargin:'0px 0px -12% 0px'}).observe(el);
+const demo=pen($('ink'),1),spark=pen($('note'),3);
+feed($('text'),()=>demo.write($('text').value));$('form').onsubmit=e=>{e.preventDefault();demo.write($('text').value)};once($('ink'),()=>demo.write($('text').value));
 
+/* ---------- 灵感 ---------- */
+const MAIL='kael@kkpcenluv.fun',hello='会自己浇水的花盆？';
+once($('note'),()=>{if(!$('spark').value)spark.write(hello)});feed($('spark'),()=>{$('sent').textContent='会打开你的邮件应用，内容已经填好。';spark.write($('spark').value||hello)});
+$('send').onsubmit=e=>{e.preventDefault();const t=$('spark').value.trim();if(!t){$('sent').textContent='先写一句你的灵感。';$('spark').focus();return}location.href=`mailto:${MAIL}?subject=${encodeURIComponent('一个灵感')}&body=${encodeURIComponent('Kael，我有个灵感：\n\n'+t+'\n\n')}`;$('sent').textContent=`没有弹出邮件的话，直接写到 ${MAIL} 也行。`};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(MAIL);$('copy').textContent='已复制'}catch{$('copy').textContent=MAIL}setTimeout(()=>$('copy').textContent='复制邮箱',2400)};
+
+/* ---------- 音乐和球 ---------- */
+const BEAT=60/84,CH=[[41,56,60,63,67],[46,56,62,63,67],[39,55,58,62,65],[36,55,58,62,63]],TUNE=[[0,75],[1.5,72],[2.67,70],[4,67],[5.67,70],[8,74],[9.5,70],[10.67,67],[12.67,63],[14,65]];
+const hz=m=>440*2**((m-69)/12);
+// 把第 bar 小节的音排进 ac，从 t 秒开始
+function score(ac,out,noise,bar,t){
+  const tone=(m,at,len,vol,type,cut)=>{const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=hz(m);o.detune.value=Math.random()*10-5;f.type='lowpass';f.frequency.setValueAtTime(cut,at);f.frequency.exponentialRampToValueAtTime(cut*.35,at+len);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.012);g.gain.exponentialRampToValueAtTime(.0008,at+len);o.connect(f).connect(g).connect(out);o.start(at);o.stop(at+len+.05)};
+  const hit=(at,len,vol,type,fr)=>{const s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();s.buffer=noise;f.type=type;f.frequency.value=fr;g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.0008,at+len);s.connect(f).connect(g).connect(out);s.start(at,Math.random()*.5,len+.02)};
+  const kick=at=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(120,at);o.frequency.exponentialRampToValueAtTime(44,at+.09);g.gain.setValueAtTime(.5,at);g.gain.exponentialRampToValueAtTime(.0008,at+.28);o.connect(g).connect(out);o.start(at);o.stop(at+.3)};
+  const c=CH[bar%4],b=x=>t+x*BEAT;
+  c.slice(1).forEach((m,i)=>{tone(m,b(0)+i*.014,BEAT*2.6,.07,'triangle',1800);tone(m,b(2.67)+i*.01,BEAT*1.3,.045,'triangle',1400)});
+  tone(c[0],b(0),BEAT*1.4,.26,'sine',600);tone(c[0]+7,b(1.67),BEAT*.7,.17,'sine',600);tone(c[0],b(2.67),BEAT*1.2,.22,'sine',600);
+  for(const[x,m]of TUNE)if(x>=bar%4*4&&x<bar%4*4+4)tone(m,b(x-bar%4*4),BEAT*1.5,.075,'sine',3000);
+  kick(b(0));kick(b(1.67));kick(b(2.67));hit(b(1),.16,.17,'bandpass',1700);hit(b(3),.16,.17,'bandpass',1700);
+  for(let i=0;i<4;i++){hit(b(i),.035,.05,'highpass',7500);hit(b(i+.64),.03,.03,'highpass',7500)}}
+const grain=ac=>{const n=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return n};
+let ac=null,out=null,noise=null,bar=0,t0=0,timer=0,on=false;
+let high=0;const ball=$('ball'),bc=ball.getContext('2d');let bw=0,bh=0,bx=0,want=0,beatAt=-1,ballRaf=0;
+function plan(){while(t0+bar*4*BEAT<ac.currentTime+1.2){score(ac,out,noise,bar,t0+bar*4*BEAT);bar++}}
+function play(){ac??=new(window.AudioContext||webkitAudioContext)();ac.resume();noise??=grain(ac);out=ac.createGain();out.gain.value=.8;out.connect(ac.destination);bar=0;t0=ac.currentTime+.12;beatAt=-1;plan();timer=setInterval(plan,300);on=true;face();if(!ballRaf)ballRaf=requestAnimationFrame(roll)}
+function stop(){clearInterval(timer);out.gain.setTargetAtTime(0,ac.currentTime,.12);const o=out;setTimeout(()=>{o.disconnect();if(!on)ac.suspend()},900);on=false;face()}
+const face=()=>{$('music').textContent=on?'停下来':'放一段音乐';$('music').setAttribute('aria-pressed',on)};
+$('music').onclick=()=>on?stop():play();document.addEventListener('visibilitychange',()=>{if(document.hidden&&on)stop()});
+$('court').onpointermove=e=>{want=e.clientX-$('court').getBoundingClientRect().left};$('court').onclick=e=>{want=e.clientX-$('court').getBoundingClientRect().left;if(!on)play();else if(!ballRaf)ballRaf=requestAnimationFrame(roll)};
+const rad=()=>lim(bw*.034,20,38);
+function drawBall(h,spin){const r=rad(),x=lim(bx,r+4,bw-r-4),sq=high>1&&h<r*.35?1-(r*.35-h)/(r*.35)*.16:1,y=bh+8-1-r*sq-h;bc.setTransform(dpr,0,0,dpr,0,0);bc.clearRect(0,0,bw,bh+20);bc.strokeStyle=getComputedStyle(ball).color;bc.lineWidth=lim(bw*.0028,2.2,3.6);bc.save();bc.translate(x,y);bc.scale(2-sq,sq);bc.beginPath();bc.arc(0,0,r,0,7);bc.stroke();bc.rotate(spin);bc.beginPath();bc.arc(0,0,r,0,7);bc.clip();bc.beginPath();bc.moveTo(-r,0);bc.lineTo(r,0);bc.moveTo(0,-r);bc.lineTo(0,r);bc.moveTo(r*1.45+r*.95,0);bc.arc(r*1.45,0,r*.95,0,7);bc.moveTo(-r*1.45+r*.95,0);bc.arc(-r*1.45,0,r*.95,0,7);bc.stroke();bc.restore();return x}
+function thump(x){if(still.matches||!built)return;const c=box('court'),i0=Object.entries(N).slice(0,8).reduce((s,e)=>s+e[1],0);let at=i0,m=1e9;for(let i=i0;i<i0+N.play;i++){const d=Math.abs(X[i]-c.l-x);if(d<m){m=d;at=i}}if(at>=head)return;for(let j=-40;j<=40;j++){const n=at+j;if(n>=0&&n<head)vy[n]+=330*Math.exp(-j*j/220)}calm=false;kick()}
+function roll(){ballRaf=0;const r=rad();want=lim(want,r+4,bw-r-4);const ease=still.matches?1:.07;bx+=(want-bx)*ease;let h=0;
+  if(!still.matches){const top=Math.max(40,bh-r*2-10);high+=((on?top:0)-high)*(on?.08:.03);const q=ac?(ac.currentTime-t0)/BEAT:0;if(ac&&(on||high>1)){const p=(q%1+1)%1,n=Math.floor(q);if(q>=0){h=high*4*p*(1-p);if(n!=beatAt){beatAt=n;if(high>8)thump(lim(bx,r+4,bw-r-4))}}}}
+  drawBall(Math.max(0,h),bx/r);if(on||high>1||Math.abs(want-bx)>.3)ballRaf=requestAnimationFrame(roll)}
+function ballSize(){const o=bw;bw=ball.clientWidth;ball.style.height='';bh=$('court').clientHeight;ball.style.height=bh+16+'px';ball.width=bw*dpr;ball.height=(bh+16)*dpr;want=bx=o?bx*bw/o:bw*.32;drawBall(0,0)}
+$('court').addEventListener('pointermove',()=>{if(!ballRaf)ballRaf=requestAnimationFrame(roll)});
+
+const inkSize=()=>{demo.size();spark.size();ballSize()};
 place(false);fit();inkSize();
 if(matchMedia('(pointer:coarse)').matches)$('hint').textContent='横着扯一下这条线，松手后它会回到原位。';
 document.fonts?.ready.then(()=>{place(false);kick()});
