@@ -1,7 +1,7 @@
 @font-face{font-family:Grotesk;src:url(/fonts/grotesk.woff2) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Reader;src:url(/fonts/newsreader.woff2) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=7bf0738c) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=206cd27b) format("woff2");font-weight:900;font-display:swap}
 :root{color-scheme:light dark;
   --paper:#f4f6fb;--text:#0d1020;--soft:#545a72;--pen:#1f36e6;--cell:#e3e7f3;--block:#0d1020;--on:#f4f6fb;--past:#c3c9dd;--onpast:#545a72;
   --pad:clamp(26px,7vw,112px)}
