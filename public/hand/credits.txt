@@ -1,0 +1,160 @@
+造字迹的骨架，是从下面这些开源字体的字形里提取笔画、再改造得到的数据。它们不是原字体，也没有得到原作者的背书。
+这些字体和由它们得到的骨架数据（hand/ 目录）都按 SIL Open Font License 1.1 授权。
+
+霞鹜文楷 LXGW WenKai
+  Copyright 2021-2024 LXGW (https://github.com/lxgw/LxgwWenKai) Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)
+悠哉字体 Yozai
+  Copyright 2020, 2024 LXGW (https://github.com/lxgw/yozai-font) Original Font Data Copyright (C) Y.OzVox.
+小赖字体 Xiaolai
+  Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font) Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/)
+志莽行书 Zhi Mang Xing
+  Copyright 2018 The ZhiMangXing Project Authors (https://github.com/googlefonts/zhimangxing)
+龙藏体 Long Cang
+  Copyright 2018 The LongCang Project Authors (https://github.com/googlefonts/longcang)
+刘建毛草 Liu Jian Mao Cao
+  Copyright 2018 The Liu Jian Mao Cao Project Authors (https://www.github.com/googlefonts/liujianmaocao)
+马善政楷书 Ma Shan Zheng
+  Copyright 2018 The MaShanZheng Project Authors (https://github.com/googlefonts/mashanzheng)
+Yuji Boku
+  Copyright 2021 The Yuji Project Authors (https://github.com/Kinutafontfactory/Yuji)
+站酷小薇 ZCOOL XiaoWei
+  Copyright 2018 The ZCOOL XiaoWei Project Authors (https://www.github.com/googlefonts/xiaowei)
+站酷快乐体 ZCOOL KuaiLe
+  Copyright 2018 The ZCOOL KuaiLe Project Authors (https://github.com/googlefonts/zcool-kuaile)
+Yomogi
+  Copyright 2020 The Yomogi Project Authors (https://github.com/satsuyako/YomogiFont), all rights reserved.
+Zen Kurenaido
+  Copyright 2021 The Zen Kurenaido Project Authors (https://github.com/googlefonts/zen-kurenaido)
+Hachi Maru Pop
+  Copyright 2020 The Hachi Maru Pop Project Authors (https://github.com/noriokanisawa/HachiMaruPop)
+粉圆 Huninn
+  Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn)
+霞鹜漫黑 LXGW Marker Gothic
+  Copyright 2024 The LXGW Marker Gothic Project Authors (https://github.com/lxgw/LxgwMarkerGothic)
+Yusei Magic
+  Copyright 2020 The Yusei Magic Project Authors (https://github.com/tanukifont/YuseiMagic)
+Caveat
+  Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+Kalam
+  Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
+Patrick Hand
+  Copyright (c) 2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)
+Shadows Into Light
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Indie Flower
+  Copyright 2010 The Indie Flower Authors (kimberlygeswein.com)
+Reenie Beanie
+  Copyright (c) 2010 Typeco. All rights reserved.
+Gaegu
+  Copyright 2018 The Gaegu Project Authors
+Architects Daughter
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Handlee
+  Copyright (c) 2011, Admix Designs (http://www.admixdesigns.com/) with Reserved Font Name Handlee.
+Covered By Your Grace
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Zeyada
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Nanum Pen Script
+  Copyright © 2010 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+Gochi Hand
+  Copyright (c) 2011, Huerta Tipografica (www.huertatipografica.com.ar), with Reserved Font Names "Gochi" and "Gochi Hand"
+La Belle Aurore
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Cedarville Cursive
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Mynerve
+  Copyright 2022 The Mynerve Project Authors (https://github.com/carolinashort/MyNerve)
+Nothing You Could Do
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com). This Font Software is licensed under the SIL Open Font License, Version 1.1. This license available with a FAQ at: http://scripts.sil.org/OFL
+Gloria Hallelujah
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Swanky and Moo Moo
+  Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.

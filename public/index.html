@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kael</title>
+<meta name="description" content="Kael 的个人网站，一条线从头画到尾：手迹、Gist、课表。">
+<meta property="og:title" content="Kael">
+<meta property="og:description" content="一条线从头画到尾：手迹、Gist、课表。">
+<meta property="og:image" content="https://kkpcenluv.fun/og.png">
+<meta property="og:url" content="https://kkpcenluv.fun/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1a2cc4" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/touch.png">
+<link rel="preload" href="/fonts/sans-black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="line" aria-hidden="true"></canvas>
+
+<header class="wrap top">
+  <nav aria-label="页面导航"><a href="#shouji">手迹</a><a href="#gist">Gist</a><a href="#kebiao">课表</a><a href="#mail">写信</a></nav>
+</header>
+
+<main>
+<section class="hero wrap" id="hero">
+  <h1><span class="sr">Kael</span><span class="sign" id="sign"></span></h1>
+  <div class="intro">
+    <p class="lead">我是 Kael，学集成电路。<br>缺什么工具，就自己做一个。</p>
+    <p class="law"><span lang="en">High gain, low drift.</span><br><span id="hint">扯一下这条线，松手后它会回到原位。</span><br><span class="drift" aria-hidden="true">现在偏了 <b id="drift">0.0</b> px</span></p>
+  </div>
+</section>
+
+<section class="work wrap" id="shouji">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2>手迹</h2>
+    <div class="about">
+      <p>打字进去，出来的是手写的一页。公式和工科图也能画，每一遍都不一样。有网页、iPhone 和安卓平板三个版本。</p>
+      <p class="go"><a href="https://claude.ai/artifact/Am1snLoC6GQqQYchSYyaz1">直接试用</a><a href="https://shouji.kkpcenluv.fun">登录完整版</a></p>
+      <p class="note">完整版要用邀请码注册。</p>
+    </div>
+  </div>
+  <div class="write">
+    <canvas id="ink" role="img" aria-label="手写效果"></canvas>
+    <div class="rule" id="rule"></div>
+    <form id="form"><input id="text" maxlength="12" value="今天也要好好写" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="输入要手写的字"><button>再写一遍</button></form>
+  </div>
+</section>
+
+<section class="work wrap" id="gist">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2 lang="en">Gist</h2>
+    <div class="about">
+      <p>给考研英语做的精读网站。划到哪个词就翻译哪个词，考研词自动标出来，看过的词收进单词本。</p>
+      <p class="go"><a href="https://gist.kkpcenluv.fun">打开 Gist</a><a href="https://github.com/kael-7724/gist-reader">看源码</a></p>
+      <p class="note">账号由我来开，想用就写信给我。</p>
+    </div>
+  </div>
+  <div class="read">
+    <p class="passage" id="passage" lang="en"></p>
+    <p class="gloss" id="gloss" aria-live="polite"></p>
+  </div>
+</section>
+
+<section class="work wrap" id="kebiao">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2>课表</h2>
+    <div class="about">
+      <p>放在 iPhone 负一屏的一周。课程和考试从教务系统直接导入，通知截个图发过去，AI 会把日程认出来。</p>
+      <p class="note">目前只装在我自己的手机上。</p>
+    </div>
+  </div>
+  <div class="week">
+    <p class="clock"><b id="time">00:00</b><span id="now"></span></p>
+    <div class="grid" id="grid"></div>
+    <p class="note">示例课表。线停在现在的时间，在表格上移动可以看一天里的其他时刻。</p>
+  </div>
+</section>
+
+<section class="end wrap" id="mail">
+  <div class="turn" data-turn></div>
+  <div class="heart" id="heart"></div>
+  <p class="bye"><a href="mailto:kael@kkpcenluv.fun">kael@kkpcenluv.fun</a></p>
+  <p class="foot"><a href="https://github.com/kael-7724">GitHub</a><a href="/hand/credits.txt">手写字形来源</a></p>
+</section>
+</main>
+<script src="/main.js"></script>
+</body>
+</html>
