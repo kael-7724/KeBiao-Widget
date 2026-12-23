@@ -52,7 +52,10 @@ function even(D,n){const L=[0];for(let i=1;i<D.length;i++)L.push(L[i-1]+Math.hyp
 function bez(a,b,c,d,n=40){const o=[];for(let i=0;i<n;i++){const t=i/n,u=1-t;o.push([0,1].map(j=>u*u*u*a[j]+3*u*u*t*b[j]+3*u*t*t*c[j]+t*t*t*d[j]))}return o}
 let slim=3,fat=20,vw=0,vh=0,pageH=0;
 // 球场尺寸：x 从左边量，高度从地面往上量
-const rig=(w,h)=>{const r=lim(w*.045,25,54),rw=r*1.5,board=w-lim(w*.075,34,96),rim=h*.6;return{r,rw,board,rim,cx:board-rw-r*.16,top:h*.93,low:rim-h*.03,pole:board+lim(w*.03,14,38)}};
+const rig=(w,h)=>{const r=lim(w*.044,23,50),big=w>700,rw=r*1.62,board=w-r*(big?4.6:3.1),rim=h*.56,pw=r*.46;return{r,rw,board,rim,cx:board-rw-r*.42,low:rim-r*.55,top:rim+r*4.1,half:r*3.5,pw,pole:board+r*(big?3.5:2.1)}};
+// 支臂的下沿和上沿，都从篮板背后伸到立柱
+const arms=({board,half,r,rim,pole,pw})=>{const j=board+half*.4,k=pole+pw,m=rim,L=[[pole,m-r*1.5],[pole,m+r*.2],[pole-(pole-j)*.35,m+r*1],[j,m+r*1.15]],U=[[j,m+r*2.7],[k-(k-j)*.35,m+r*2.5],[k,m+r*1.5],[k,m-r*.5]];return{L,U}};
+let NET=1e9;const PLAY=Object.entries(N).slice(0,8).reduce((s,e)=>s+e[1],0);
 const box=e=>{const r=(typeof e=='string'?$(e):e).getBoundingClientRect();return{l:r.left+scrollX,r:r.right+scrollX,t:r.top+scrollY,b:r.bottom+scrollY,w:r.width,h:r.height}};
 function route(){
   const wrap=box('hero'),pad=parseFloat(getComputedStyle($('hero')).paddingLeft),L=wrap.l+pad,R=wrap.r-pad,out=Math.min(pad*.55,60),lx=L-out,rx=Math.min(vw-8,R+out),turns=[...document.querySelectorAll('[data-turn]')].map(box);
@@ -71,18 +74,17 @@ function route(){
   const a0=Math.max(start+2,cx-ex-30);g.push([a0,gy]);const loop=[];for(let i=0;i<=30;i++){const a=2.2-i/30*(Math.PI*2+.55),q=1+.05*Math.sin(i*.4);loop.push([cx+Math.cos(a)*ex*q,cy+Math.sin(a)*ey*q])}
   const gp=smooth([[start,gy],[start+(a0-start)*.5,gy],...loop.reverse().map(([x,y])=>[x,y]),...(cx+ex+34<R?[[cx+ex+20,gy+1],[R,gy]]:[[R+2,gy]])],N.gist);
   const ny=yOf(clock),kb=[];for(let i=0;i<=40;i++)kb.push([start+(R-start)*i/40,ny]);
-  // 球场：沿地面走，到篮架往上，画完篮板和篮筐，再下来接着走
-  const fy=box('floor').t+8,q=rig(R-L,box('court').h),Q=(x,h)=>[L+x,fy-h],pl=[[start,fy],Q(q.pole-10,0),...bez(Q(q.pole-10,0),Q(q.pole-3,0),Q(q.pole,4),Q(q.pole,12),8),Q(q.pole,q.rim-34),
-    ...bez(Q(q.pole,q.rim-34),Q(q.pole,q.rim+14),Q(q.board+20,q.rim+16),Q(q.board,q.rim+18),20),Q(q.board,q.top),Q(q.board+7,q.top+1),Q(q.board+7,q.low),Q(q.board,q.low),Q(q.board,q.rim)];
-  for(let i=0;i<=48;i++){const a=-i/48*Math.PI*2;pl.push(Q(q.cx+q.rw*Math.cos(a),q.rim+q.rw*.2*Math.sin(a)))}
-  pl.push(Q(q.board,q.rim),...bez(Q(q.board,q.rim),Q(q.board+24,q.rim-2),Q(q.pole+9,q.rim-8),Q(q.pole+9,q.rim-52),20),Q(q.pole+9,12),...bez(Q(q.pole+9,12),Q(q.pole+9,4),Q(q.pole+12,0),Q(q.pole+19,0),8),[R,fy]);
+  // 球场：沿地面走到篮架，往上画出立柱和伸向篮板的臂，再下来接着走
+  const fy=box('floor').t+8,court1=(()=>{const q=rig(R-L,box('court').h),Q=(x,h)=>[L+x,fy-h],o=q.pole,k=o+q.pw,A=arms(q),pl=[[start,fy],Q(o-12,0),...bez(Q(o-12,0),Q(o-4,0),Q(o,4),Q(o,12),8),...bez(...A.L.map(c=>Q(...c)),24)],arm=Q(...A.U[0]);
+  pl.push(Q(...A.L[3]),arm,...bez(...A.U.map(c=>Q(...c)),24),Q(k,12),...bez(Q(k,12),Q(k,4),Q(k+4,0),Q(k+12,0),8),[R,fy]);const line=even(pl,N.play);
+  {let at=0,b=1e9;line.forEach((c,i)=>{const d=Math.hypot(c[0]-arm[0],c[1]-arm[1]);if(d<b){b=d;at=i}});NET=PLAY+at}return line})();
   // 时间线：贴着左边往下走，每件事打一个圈，走完再拐去写灵感
   const lg=[...document.querySelectorAll('.log li')].map(e=>box(e).t+16),lr=Math.min((out-4)/2,17),iy=box('sill').t+8,cr=Math.min(46,out*1.1),ly=[];
   for(const y of lg){for(let i=0;i<=26;i++){const a=Math.PI-i/26*Math.PI*2;ly.push([lx+lr+lr*Math.cos(a),y+lr*Math.sin(a)+i*.12])}}
   ly.push(...bez([lx,iy-cr],[lx,iy-cr*.35],[lx+cr*.35,iy],[lx+cr,iy],14),[lx+cr,iy]);
   const il=[];for(let i=0;i<=60;i++){const u=i/60;il.push([start+(R-start)*u,iy+Math.sin(u*8+1)*1.5*Math.sin(u*3.14)])}
   const h=box('heart'),z=Math.min(h.h*.92,h.w*.8),hx=L+Math.min(h.w*.5,z*1.1),hy=h.t+h.h*.48,ht=smooth([[start,hy+z*.42],...HEART.map(([x,y])=>[hx+x*z*1.12,hy+y*z]),[R,hy+z*.42],[vw+30,hy+z*.42]],N.heart);
-  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),even(pl,N.play),even(back([R,fy],turns[4],lg[0]-2,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
+  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),court1,even(back([R,fy],turns[4],lg[0]-2,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
   // 笔画：往下走粗，往上走细，像真的笔
   slim=lim(vw*.0028,2.2,3.6);fat=lim(s.w*.027,8.5,27);const amp=[1,.3,.06,.3,.16,.3,.05,.3,.2,.3,.22,.06,.3,.62];
   const F=[],V=[];P.forEach((p,j)=>p.forEach((q,i)=>{const n=p[i+1]||p[i],o=p[i-1]||p[i],a=Math.atan2(n[1]-o[1],n[0]-o[0]),down=Math.max(0,Math.sin(a+.28));F.push(q);V.push(slim+(fat-slim)*down**1.7*amp[j])}));
@@ -114,7 +116,7 @@ function step(h){const n=Math.floor(head);let e=0;
 function frame(t){raf=0;const dt=Math.min(.034,(t-last)/1000||.016);last=t;
   if(document.body.offsetHeight!=pageH||document.documentElement.clientWidth!=vw){place(false);fit()}
   const edge=scrollY+vh>=pageH-4?1e9:scrollY+vh*.8;let goal=0;{let a=0,b=TOTAL;while(a<b){const m=a+b>>1;need[m]<=edge?a=m+1:b=m}goal=a}
-  if(head<goal){const was=head;head=still.matches?goal:Math.min(goal,head+Math.max(360,(goal-head)*2.1)*dt);if(was<NET&&head>=NET){netV=6;wakeBall()}dirty=true}
+  if(head<goal){const was=head;head=still.matches?goal:Math.min(goal,head+Math.max(360,(goal-head)*2.1)*dt);if(was<NET&&head>=NET)wakeBall();dirty=true}
   if(!calm||hold.on){const k=Math.max(1,Math.round(dt*120));for(let i=0;i<k;i++)step(1/120);let v=0;for(let i=0;i<head;i+=5)v=Math.max(v,Math.abs(vx[i])+Math.abs(vy[i]));if(!hold.on&&drift<.05&&v<1){dx.fill(0);dy.fill(0);vx.fill(0);vy.fill(0);drift=0;calm=true}dirty=true}
   if(dirty||scrollY-cTop<vh*.12&&cTop>0||cTop+cH-scrollY-vh<vh*.12&&cTop+cH<pageH-1){dirty=false;paint()}
   if(head<goal||!calm||hold.on)raf=requestAnimationFrame(frame)}
@@ -163,53 +165,56 @@ once($('note'),()=>{if(!$('spark').value)spark.write(hello)});feed($('spark'),()
 $('send').onsubmit=e=>{e.preventDefault();const t=$('spark').value.trim();if(!t){$('sent').textContent='先写一句你的灵感。';$('spark').focus();return}location.href=`mailto:${MAIL}?subject=${encodeURIComponent('一个灵感')}&body=${encodeURIComponent('Kael，我有个灵感：\n\n'+t+'\n\n')}`;$('sent').textContent=`没有弹出邮件的话，直接写到 ${MAIL} 也行。`};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(MAIL);$('copy').textContent='已复制'}catch{$('copy').textContent=MAIL}setTimeout(()=>$('copy').textContent='复制邮箱',2400)};
 
-/* ---------- 音乐和球 ---------- */
-const BEAT=60/84,CH=[[41,56,60,63,67],[46,56,62,63,67],[39,55,58,62,65],[36,55,58,62,63]],TUNE=[[0,75],[1.5,72],[2.67,70],[4,67],[5.67,70],[8,74],[9.5,70],[10.67,67],[12.67,63],[14,65]];
-const hz=m=>440*2**((m-69)/12);
-// 把第 bar 小节的音排进 ac，从 t 秒开始
-function score(ac,out,noise,bar,t){
-  const tone=(m,at,len,vol,type,cut)=>{const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=hz(m);o.detune.value=Math.random()*10-5;f.type='lowpass';f.frequency.setValueAtTime(cut,at);f.frequency.exponentialRampToValueAtTime(cut*.35,at+len);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.012);g.gain.exponentialRampToValueAtTime(.0008,at+len);o.connect(f).connect(g).connect(out);o.start(at);o.stop(at+len+.05)};
-  const hit=(at,len,vol,type,fr)=>{const s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();s.buffer=noise;f.type=type;f.frequency.value=fr;g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.0008,at+len);s.connect(f).connect(g).connect(out);s.start(at,Math.random()*.5,len+.02)};
-  const kick=at=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(120,at);o.frequency.exponentialRampToValueAtTime(44,at+.09);g.gain.setValueAtTime(.5,at);g.gain.exponentialRampToValueAtTime(.0008,at+.28);o.connect(g).connect(out);o.start(at);o.stop(at+.3)};
-  const c=CH[bar%4],b=x=>t+x*BEAT;
-  c.slice(1).forEach((m,i)=>{tone(m,b(0)+i*.014,BEAT*2.6,.07,'triangle',1800);tone(m,b(2.67)+i*.01,BEAT*1.3,.045,'triangle',1400)});
-  tone(c[0],b(0),BEAT*1.4,.26,'sine',600);tone(c[0]+7,b(1.67),BEAT*.7,.17,'sine',600);tone(c[0],b(2.67),BEAT*1.2,.22,'sine',600);
-  for(const[x,m]of TUNE)if(x>=bar%4*4&&x<bar%4*4+4)tone(m,b(x-bar%4*4),BEAT*1.5,.075,'sine',3000);
-  kick(b(0));kick(b(1.67));kick(b(2.67));hit(b(1),.16,.17,'bandpass',1700);hit(b(3),.16,.17,'bandpass',1700);
-  for(let i=0;i<4;i++){hit(b(i),.035,.05,'highpass',7500);hit(b(i+.64),.03,.03,'highpass',7500)}}
-const grain=ac=>{const n=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return n};
-let ac=null,out=null,noise=null,bar=0,t0=0,timer=0,on=false;
-const wakeBall=()=>{if(!ballRaf){ballLast=performance.now();ballRaf=requestAnimationFrame(roll)}};let ballRaf=0,ballLast=0;
-function plan(){while(t0+bar*4*BEAT<ac.currentTime+1.2){score(ac,out,noise,bar,t0+bar*4*BEAT);bar++}}
-function play(){ac??=new(window.AudioContext||webkitAudioContext)();ac.resume();noise??=grain(ac);out=ac.createGain();out.gain.value=.8;out.connect(ac.destination);bar=0;t0=ac.currentTime+.12;beat=-1;plan();timer=setInterval(plan,300);on=true;face();wakeBall()}
-function stop(){clearInterval(timer);out.gain.setTargetAtTime(0,ac.currentTime,.12);const o=out;setTimeout(()=>{o.disconnect();if(!on)ac.suspend()},900);on=false;face()}
-const face=()=>{$('music').textContent=on?'停下来':'放一段音乐';$('music').setAttribute('aria-pressed',on)};
-$('music').onclick=()=>on?stop():play();document.addEventListener('visibilitychange',()=>{if(document.hidden&&on)stop()});
-
-/* 球：一个真的在转的球面，缝线、颗粒和签名都贴在球面上 */
+/* ---------- 球场 ---------- */
+let ballRaf=0,ballLast=0;const wakeBall=()=>{if(!ballRaf){ballLast=performance.now();ballRaf=requestAnimationFrame(roll)}};
+/* 球：一个真的在转的球面，缝线和颗粒都贴在球面上 */
 const ball=$('ball'),bc=ball.getContext('2d'),grab=$('grab'),court=$('court');
 const sph=(lon,lat)=>[Math.sin(lon)*Math.cos(lat),Math.sin(lat),Math.cos(lon)*Math.cos(lat)],unit=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
 const SEAM=[];{const ring=(f,a,b)=>{const p=[];for(let i=0;i<=72;i++)p.push(unit(f(a+(b-a)*i/72)));SEAM.push(p)};
-  ring(a=>[Math.cos(a),-.2,Math.sin(a)],0,7);ring(a=>[0,Math.cos(a),Math.sin(a)],1.77,6.28);
+  ring(a=>[Math.cos(a),0,Math.sin(a)],0,6.2832);ring(a=>[0,Math.cos(a),Math.sin(a)],0,6.2832);
   for(const k of[-1,1])ring(a=>[k*(.86+.2*Math.cos(2*a)),Math.sin(a)*.95,Math.cos(a)*.62],0,6.2832)}
-const MARK=smooth(SIGN.slice(2,-1),150).map(([x,y])=>sph((x-222)/400*1.02,.24-y/400*1.02-.1)),PEB=Array.from({length:230},(_,i)=>{const y=1-2*(i+.5)/230,a=i*2.39996,q=Math.sqrt(1-y*y);return[Math.cos(a)*q,y,Math.sin(a)*q]});
+const PEB=Array.from({length:230},(_,i)=>{const y=1-2*(i+.5)/230,a=i*2.39996,q=Math.sqrt(1-y*y);return[Math.cos(a)*q,y,Math.sin(a)*q]});
 const mul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]],norm=q=>{const l=Math.hypot(...q);return q.map(x=>x/l)};
-const HOME=norm([.1,-.2,.14,1]);let quat=[...HOME];
+const HOME=norm([.16,-.1,.2,1]);let quat=[...HOME];
 const turn=a=>{const s=Math.sin(a/2);quat=norm(mul([.12*s,.42*s,-.9*s,Math.cos(a/2)],quat))};
-let bw=0,bh=0,sky=0,G=rig(900,400),bx=0,by=0,ux=0,uy=0,mode='rest',beat=-1,bounce=0,net=0,netV=0,squash=0,back=false,score5=0,fresh=1,trail=[];
+let bw=0,bh=0,sky=0,G=rig(900,400),bx=0,by=0,ux=0,uy=0,mode='rest',net=0,netV=0,squash=0,back=false,score5=0,fresh=1,trail=[];
 try{score5=Math.max(0,parseInt(localStorage.getItem('made'))||0)}catch{}
 const floorY=()=>sky+bh+8,GRAV=2300;
 function sphere(x,y,r,ink,paper,sq){const[a,b,c,d]=quat,M=[1-2*(b*b+c*c),2*(a*b-c*d),2*(a*c+b*d),2*(a*b+c*d),1-2*(a*a+c*c),2*(b*c-a*d),2*(a*c-b*d),2*(b*c+a*d),1-2*(a*a+b*b)],P=([u,v,w])=>[(M[0]*u+M[1]*v+M[2]*w)*r,-(M[3]*u+M[4]*v+M[5]*w)*r,M[6]*u+M[7]*v+M[8]*w];
   bc.save();bc.translate(x,y);bc.scale(1+sq*.7,1-sq);bc.beginPath();bc.arc(0,0,r,0,7);bc.fillStyle=ink;bc.fill();bc.clip();
   bc.fillStyle=paper;bc.globalAlpha=.42;for(const p of PEB){const[u,v,w]=P(p);if(w>.12){bc.beginPath();bc.arc(u,v,r*.017*w+.15,0,7);bc.fill()}}bc.globalAlpha=1;
   bc.strokeStyle=paper;bc.lineCap='round';const line=(L,k,f)=>{let p=P(L[0]);for(let i=1;i<L.length;i++){const q=P(L[i]);if(q[2]>.02&&p[2]>.02){bc.lineWidth=r*k*(.35+.65*q[2])*(f?f(i,L):1);bc.beginPath();bc.moveTo(p[0],p[1]);bc.lineTo(q[0],q[1]);bc.stroke()}p=q}};
-  for(const L of SEAM)line(L,.062);line(MARK,.036,(i,L)=>L[i][1]<L[i-1][1]?1.9:1);
+  for(const L of SEAM)line(L,.062);
   // 暗面用排线，像钢笔画的
   bc.strokeStyle=paper;bc.lineWidth=Math.max(.8,r*.022);bc.globalAlpha=.8;for(let i=0;i<7;i++){const q=.97-i*.05,l=.62-i*.075;bc.beginPath();bc.arc(0,0,r*q,.85-l,.85+l);bc.stroke()}
   bc.restore()}
-function drawNet(c){const x0=G.cx-G.rw,fl=floorY()-G.rim,n=6,d=G.r*2.1;bc.strokeStyle=c;bc.lineCap='round';bc.lineWidth=Math.max(1.2,G.r*.034);
-  const pt=(i,j,k)=>{const t=j/4,w=G.rw*(1-t*.42),u=(i+(j%2?.5:0))/n*2-1,s=net*t*t;return[G.cx+Math.max(-1,Math.min(1,u))*w+s*G.r*.55,fl+t*d*(1+Math.abs(net)*.16)+k*G.rw*.2*Math.sqrt(Math.max(0,1-u*u))*(1-t*.5)]};
-  bc.beginPath();for(let j=0;j<4;j++)for(let i=0;i<=n;i++){const a=pt(i,j,1);if(j%2&&i==n)continue;for(const e of j%2?[0,1]:[-1,0]){const m=i+e;if(m<0||m>n||(!(j%2)&&m>=n))continue;const b=pt(m,j+1,1);bc.moveTo(a[0],a[1]);bc.lineTo(b[0],b[1])}}bc.stroke()}
+// 斜着看的篮架：X 往右，H 往上，Z 往里。篮板朝左，正对投篮的人
+let grown=0,tilt=0,tiltV=0;
+const at3=(X,H,Z)=>[X+Z*.4,floorY()-H-Z*.27],sag=(X,H)=>H+tilt*(G.board-X);
+function path(P,w,k=1){const n=(P.length-1)*k;if(n<=0)return;bc.lineWidth=w;bc.beginPath();bc.moveTo(...P[0]);for(let i=1;i<=Math.ceil(n);i++){const u=Math.min(1,n-i+1);bc.lineTo(P[i-1][0]+(P[i][0]-P[i-1][0])*u,P[i-1][1]+(P[i][1]-P[i-1][1])*u)}bc.stroke()}
+const shut=(P,f)=>{bc.beginPath();P.forEach((p,i)=>i?bc.lineTo(...p):bc.moveTo(...p));bc.closePath();bc[f]()};
+function drawBoard(c,paper){const{r,board:x,low,top,half:z,rim,pole,pw}=G,g=k=>lim(grown*2.2-k,0,1),t=r*.22;bc.lineCap=bc.lineJoin='round';bc.strokeStyle=c;
+  // 立柱下半截的护垫
+  const a=pole-r*.26,b=pole+pw+r*.26,h=r*3.3*g(0),y=floorY();if(h>1){bc.fillStyle=c;bc.beginPath();bc.roundRect(a,y-h-r*.25,b-a,h,r*.16);bc.fill();}
+  // 两条臂之间的斜杆
+  const A=arms(G),lo=bez(...A.L,20).reverse(),hi=bez(...A.U,20),T=[lo[1],hi[4],lo[7],hi[10],lo[14]].map(p=>[p[0],y-p[1]]);path(T,r*.055,g(.2));
+  const F=(Z,H)=>at3(x,H,Z),B=[F(-z,low),F(-z,top),F(z,top),F(z,low)];
+  // 玻璃板：正面、厚度、反光
+  bc.globalAlpha=g(.5);bc.fillStyle=paper;shut(B,'fill');bc.fillStyle=c;bc.globalAlpha=.1*g(.5);shut(B,'fill');bc.globalAlpha=1;
+  bc.save();bc.beginPath();B.forEach((p,i)=>i?bc.lineTo(...p):bc.moveTo(...p));bc.closePath();bc.clip();bc.globalAlpha=.5;for(let i=0;i<6;i++){const u=.42+i*.075;path([F(z*(u-.28),top-r*.3),F(z*(u+.34),top-r*(1.5-i*.09))],r*.026,g(1))}bc.globalAlpha=1;bc.restore();
+  bc.globalAlpha=g(.6);bc.fillStyle=c;shut([B[3],B[0],[B[0][0],B[0][1]+t*.9],[B[3][0],B[3][1]+t*.9]],'fill');bc.globalAlpha=1;
+  path([...B,B[0]],r*.1,g(.2));
+  const s=r*1.15,H0=rim+r*.42,H1=rim+r*2.05;path([F(-s,H0),F(-s,H1),F(s,H1),F(s,H0),F(-s,H0)],r*.075,g(.7));
+  // 篮筐和篮板之间的座
+  const e=G.cx+G.rw;bc.fillStyle=c;bc.globalAlpha=g(.8);shut([at3(x,rim+r*.3,-r*.42),at3(x,rim+r*.3,r*.42),at3(x,rim-r*.3,r*.42),at3(x,rim-r*.3,-r*.42)],'fill');shut([at3(e-r*.1,sag(e,rim),-r*.34),at3(e-r*.1,sag(e,rim),r*.34),at3(x,rim,r*.4),at3(x,rim,-r*.4)],'fill');bc.globalAlpha=1}
+const CORD=14,LEV=[1,.88,.76,.67,.61,.62],DEEP=2.35;
+// 球穿过时把网撑开；net 是左右摆，后半圈先画，前半圈盖在球上
+function drawNet(c,front){const g=lim(grown*2.2-1.1,0,1);if(!g)return;const m=LEV.length-1,cy=by+G.r;bc.strokeStyle=bc.fillStyle=c;bc.lineCap='round';
+  const pt=(i,j)=>{const t=j/m*g,a=(i+(j%2)/2)/CORD*Math.PI*2+.1,H=sag(G.cx,G.rim)-G.r*DEEP*t*(1-Math.min(.34,Math.abs(net)*.16)*t);let q=G.rw*(1+(LEV[j]-1)*g);const d=(cy-H)/G.r;let sx=0;if(j&&Math.abs(d)<1&&cy<G.rim+G.r&&Math.abs(bx-G.cx)<G.rw*.7){q=Math.max(q,G.r*1.05*Math.sqrt(1-d*d));}if(cy<G.rim+G.r&&Math.abs(bx-G.cx)<G.rw)sx=(bx-G.cx)*.6*t*Math.exp(-d*d*.35);return[at3(G.cx+q*Math.cos(a)+net*t*t*G.r*.55+sx,H,q*Math.sin(a)),Math.sin(a)]};
+  const w=Math.max(1,G.r*(front?.052:.034));bc.globalAlpha=front?1:.55;bc.lineWidth=w;bc.beginPath();const K=[];
+  for(let j=0;j<m;j++)for(let i=0;i<CORD;i++){const[a,za]=pt(i,j);for(const o of j%2?[0,1]:[-1,0]){const[b,zb]=pt(i+o,j+1);if((za+zb<0)==front){bc.moveTo(...a);bc.lineTo(...b);if(j<m-1)K.push(b)}}}
+  bc.stroke();bc.beginPath();for(const k of K){bc.moveTo(k[0]+w*.95,k[1]);bc.arc(k[0],k[1],w*.95,0,7)}bc.fill();bc.globalAlpha=1}
+function drawRim(c,paper,front){const g=lim(grown*2.2-.9,0,1),P=[];for(let i=0;i<=32;i++){const a=(front?Math.PI:0)+i/32*Math.PI,X=G.cx+G.rw*Math.cos(a);P.push(at3(X,sag(X,G.rim),G.rw*Math.sin(a)))}bc.lineCap=front?'round':'butt';bc.strokeStyle=c;path(P,G.r*.21,g);bc.strokeStyle=paper;bc.globalAlpha=.8;path(P.map(p=>[p[0],p[1]-G.r*.03]),G.r*.035,g);bc.globalAlpha=1}
 // 正字：一横、一竖、短横、短竖、长横
 const ZH=[[.12,.1,.9,.07],[.52,.1,.5,.9],[.53,.46,.86,.44],[.22,.46,.21,.9],[.02,.93,1,.89]],jit=n=>{const x=Math.sin(n*127.1+31)*43758.5;return(x-Math.floor(x)-.5)};
 function drawScore(c){const s=lim(bw*.05,30,56),gap=s*1.3,per=Math.max(1,Math.floor((G.cx-G.rw-s*.6)/gap)),all=Math.ceil(score5/5),skip=Math.max(0,all-per*2);bc.fillStyle=c;
@@ -217,37 +222,38 @@ function drawScore(c){const s=lim(bw*.05,30,56),gap=s*1.3,per=Math.max(1,Math.fl
     for(let k=0;k<=30*u;k++){const t=k/30,m=Math.sin(t*Math.PI)*bow,w=s*(.044+.03*Math.cos(t*2.6)**2)*Math.min(1,.5+t*6,(1-t)*5+.45);bc.beginPath();bc.arc(x+(p[0]+(q[0]-p[0])*t+nx/l*m)*s,y+(p[1]+(q[1]-p[1])*t+ny/l*m)*s,w,0,7);bc.fill()}}}
 // 从现在的位置投到筐里要多大的初速度
 function aim(){const top=Math.max(by,G.rim)+bh*.3,v=Math.sqrt(2*GRAV*(top-by)),t=v/GRAV+Math.sqrt(2*(top-G.rim)/GRAV);return[(G.cx-bx)/t,v,t]}
-// 线画完篮筐，网才挂上去
-const NET=Object.entries(N).slice(0,8).reduce((s,e)=>s+e[1],0)+N.play*.66,hung=()=>head>=NET;
+const hung=()=>head>=NET;
 function drawBall(){if(!bw)return;const cs=getComputedStyle(ball).color,paper=getComputedStyle(document.body).backgroundColor,fl=floorY();bc.setTransform(dpr,0,0,dpr,0,0);bc.clearRect(0,0,bw,sky+bh+16);
   drawScore(cs);
   const up=hung();if(up&&mode=='rest'&&!score5){const[a,b,t]=aim();bc.fillStyle=cs;bc.globalAlpha=.5;for(let i=3;i<24;i++){const q=t*i/24.5;bc.beginPath();bc.arc(bx+a*q,fl-G.r-(by+b*q-GRAV*q*q/2),1.5+i*.05,0,7);bc.fill()}bc.globalAlpha=1}
-  sphere(bx,fl-1-G.r-by+squash*G.r*.8,G.r,cs,paper,squash);if(up)drawNet(cs);
+  if(up){drawBoard(cs,paper);drawRim(cs,paper,false);drawNet(cs,false)}
+  sphere(bx,fl-1-G.r-by+squash*G.r*.8,G.r,cs,paper,squash);if(up){drawNet(cs,true);if(Math.abs(bx-G.cx)<G.rw+G.r&&by<G.rim&&by>G.rim-G.r*4){bc.save();bc.beginPath();bc.arc(bx,fl-1-G.r-by,G.r,0,7);bc.clip();drawNet(paper,true);bc.restore()}drawRim(cs,paper,true)}
   grab.style.transform=`translate(${bx-G.r*1.25}px,${bh+8-G.r*2.25-by}px)`}
-function thump(x,y,power){if(still.matches||!built)return;const c=box('court'),i0=Object.entries(N).slice(0,8).reduce((s,e)=>s+e[1],0),tx=c.l+x,ty=c.b+8-y;let at=-1,m=1e9;for(let i=i0;i<Math.min(head,i0+N.play);i++){const d=(X[i]-tx)**2+(Y[i]-ty)**2;if(d<m){m=d;at=i}}if(at<0||m>2500)return;for(let j=-60;j<=60;j++){const n=at+j;if(n>=0&&n<head)vy[n]+=power*Math.exp(-j*j/420)}calm=false;kick()}
+function thump(x,y,power){if(still.matches||!built)return;const c=box('court'),i0=PLAY,tx=c.l+x,ty=c.b+8-y;let at=-1,m=1e9;for(let i=i0;i<Math.min(head,i0+N.play);i++){const d=(X[i]-tx)**2+(Y[i]-ty)**2;if(d<m){m=d;at=i}}if(at<0||m>2500)return;for(let j=-60;j<=60;j++){const n=at+j;if(n>=0&&n<head)vy[n]+=power*Math.exp(-j*j/420)}calm=false;kick()}
 function goal(){score5++;fresh=0;netV+=9;ux*=.3;uy*=.55;try{localStorage.setItem('made',score5)}catch{}$('made').textContent=`进了，一共 ${score5} 个`}
 function shoot(){if(mode=='held')return;const[a,b]=aim(),sure=Math.random()<.72,e=((sure?(Math.random()-.5)*.3:Math.random()<.75?-1.05-Math.random()*.25:1.5+Math.random()*.5)*G.rw)/Math.max(60,Math.abs(G.cx-bx));ux=a*(1+e);uy=b;back=false;mode='fly';wakeBall()}
 function fly(h){uy-=GRAV*h;const old=by;bx+=ux*h;by+=uy*h;turn(ux*h/G.r);const cy=by+G.r,oc=old+G.r;
   if(uy<0&&oc>=G.rim&&cy<G.rim&&Math.abs(bx-G.cx)<G.rw*.72)goal();
   // 筐沿两点、篮板
-  if(uy<0||cy>G.rim)for(const x of[G.cx-G.rw,G.board-2]){const a=bx-x,b=cy-G.rim,l=Math.hypot(a,b);if(l<G.r*.96&&l>0&&(b>-G.r*.2)){const nx=a/l,ny=b/l,v=ux*nx+uy*ny;bx=x+nx*G.r*.96;by=G.rim+ny*G.r*.96-G.r;if(v<0){ux-=1.5*v*nx;uy-=1.5*v*ny;netV+=ux>0?2:-2;thump(x,G.rim,lim(-v*.5,60,420))}}}
-  if(cy>G.low&&cy<G.top&&ux>0&&bx+G.r>G.board&&bx<G.board){bx=G.board-G.r;ux*=-.55;thump(G.board,cy,160)}
+  if(uy<0||cy>G.rim)for(const x of[G.cx-G.rw,G.cx+G.rw]){const a=bx-x,b=cy-G.rim,l=Math.hypot(a,b);if(l<G.r*.96&&l>0&&(b>-G.r*.2)){const nx=a/l,ny=b/l,v=ux*nx+uy*ny;bx=x+nx*G.r*.96;by=G.rim+ny*G.r*.96-G.r;if(v<0){ux-=1.5*v*nx;uy-=1.5*v*ny;netV+=ux>0?2:-2;tiltV-=lim(-v*.0022,.2,2)*(x<G.cx?1:.4)}}}
+  if(cy>G.low&&cy<G.top&&ux>0&&bx+G.r>G.board&&bx-ux*h<G.board){bx=G.board-G.r;ux*=-.55;tiltV+=.5}
   if(bx<G.r){bx=G.r;ux=Math.abs(ux)*.6}if(bx>bw-G.r){bx=bw-G.r;ux=-Math.abs(ux)*.6}
   if(by<=0){by=0;if(uy<-90){thump(bx,0,lim(-uy*.34,60,460));squash=lim(-uy/9000,0,.17);uy*=-.7}else uy=0;ux*=.965;if(!uy)ux*=1-1.5*h;if(!uy&&Math.abs(ux)<14){ux=0;mode='rest'}}}
-function roll(t){ballRaf=0;const dt=Math.min(.034,(t-ballLast)/1000||.016);ballLast=t;let busy=false;
+function roll(t){ballRaf=0;const dt=Math.min(.025,(t-ballLast)/1000||.016);ballLast=t;let busy=false;
   if(mode=='fly'){for(let i=0;i<4&&mode=='fly';i++)fly(dt/4);busy=true}
   if(mode=='held')busy=true;
   if(mode=='rest'){
     if(back||bx>G.cx-G.rw*2.4){back=true;const o=bx,to=bw*.24;bx+=(to-bx)*(still.matches?1:Math.min(1,dt*2.6));turn((bx-o)/G.r);if(Math.abs(bx-to)<1.5)back=false;busy=true}
-    if(!still.matches&&(on||bounce>1)&&ac){bounce+=((on?bh*.42:0)-bounce)*dt*3;const q=(ac.currentTime-t0)/BEAT,p=(q%1+1)%1,n=Math.floor(q);if(q>=0){by=bounce*4*p*(1-p);turn(dt*1.6);if(n!=beat){beat=n;if(bounce>8){thump(bx,0,330);squash=.1}}}busy=true}
-    else{by=0;bounce=0;const d=back?1:quat.reduce((s,x,i)=>s+x*HOME[i],0),g=d<0?-1:1;if(Math.abs(d)<.9999){quat=norm(quat.map((x,i)=>x+(HOME[i]*g-x)*Math.min(1,dt*4)));busy=true}}}
+    {by=0;const d=back?1:quat.reduce((s,x,i)=>s+x*HOME[i],0),g=d<0?-1:1;if(Math.abs(d)<.9999){quat=norm(quat.map((x,i)=>x+(HOME[i]*g-x)*Math.min(1,dt*4)));busy=true}}}
   squash*=Math.exp(-dt*16);if(squash<.002)squash=0;else busy=true;
   netV+=(-190*net-7*netV)*dt;net+=netV*dt;if(Math.abs(net)+Math.abs(netV)*.05<.004)net=netV=0;else busy=true;
+  if(hung()&&grown<1){grown=still.matches?1:Math.min(1,grown+dt*.85);busy=true}
+  tiltV+=(-900*tilt-11*tiltV)*dt;tilt+=tiltV*dt;if(Math.abs(tilt)+Math.abs(tiltV)*.03<.0008)tilt=tiltV=0;else busy=true;
   if(fresh<1){fresh=still.matches?1:Math.min(1,fresh+dt*3.2);busy=true}
   drawBall();if(busy)ballRaf=requestAnimationFrame(roll)}
-$('shoot').onclick=()=>shoot();court.onclick=e=>{if(e.target!=grab)shoot()};
+court.onclick=e=>{if(e.target!=grab||!e.detail)shoot()};
 const at=e=>{const c=court.getBoundingClientRect();return[e.clientX-c.left,c.bottom+8-e.clientY-G.r]};let gx=0,gy=0,moved=0;
-grab.onpointerdown=e=>{if(e.button)return;e.preventDefault();grab.setPointerCapture(e.pointerId);const[x,y]=at(e);gx=bx-x;gy=by-y;moved=0;bounce=0;back=false;mode='held';trail=[[e.timeStamp,x,y]];wakeBall()};
+grab.onpointerdown=e=>{if(e.button)return;e.preventDefault();grab.setPointerCapture(e.pointerId);const[x,y]=at(e);gx=bx-x;gy=by-y;moved=0;back=false;mode='held';trail=[[e.timeStamp,x,y]];wakeBall()};
 grab.onpointermove=e=>{if(mode!='held')return;const[x,y]=at(e),o=bx;moved+=Math.hypot(x-trail.at(-1)[1],y-trail.at(-1)[2]);bx=lim(x+gx,G.r,bw-G.r);by=lim(y+gy,0,bh+sky*.5);turn((bx-o)/G.r*.6);trail.push([e.timeStamp,x,y]);while(trail.length>2&&e.timeStamp-trail[0][0]>90)trail.shift()};
 grab.onpointerup=e=>{if(mode!='held')return;mode='fly';if(moved<6){shoot();return}const a=trail[0],b=trail.at(-1),d=Math.max(.016,(e.timeStamp-a[0])/1000),k=lim(2400/(Math.hypot(b[1]-a[1],b[2]-a[2])/d||1),0,1);ux=(b[1]-a[1])/d*k;uy=(b[2]-a[2])/d*k;
   // 方向大致对就帮一把，手机上也投得进
