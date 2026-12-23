@@ -1,7 +1,7 @@
 @font-face{font-family:Grotesk;src:url(/fonts/grotesk.woff2) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Reader;src:url(/fonts/newsreader.woff2) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=e9ddb21c) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=b0fe7b19) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=cddd7504) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=7544496c) format("woff2");font-weight:900;font-display:swap}
 :root{color-scheme:light dark;
   --paper:#f4f6fb;--text:#0d1020;--soft:#545a72;--pen:#1f36e6;--cell:#e3e7f3;--block:#0d1020;--on:#f4f6fb;--past:#c3c9dd;--onpast:#545a72;
   --pad:clamp(26px,7vw,112px)}
@@ -70,8 +70,10 @@ form button:hover{background:var(--pen)}
 h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter-spacing:-.02em;margin-left:-.03em}
 .link{background:none;border:0;padding:0;font-weight:inherit;cursor:pointer;text-decoration:underline 1.5px;text-underline-offset:.3em}
 .link:hover{color:var(--pen);text-decoration-thickness:3px}
-.court{height:clamp(200px,34vh,320px);margin-top:12px;cursor:pointer;touch-action:pan-y}
-#ball{display:block;width:100%;height:100%;color:var(--pen)}
+.court{position:relative;height:clamp(330px,58vh,540px);margin-top:12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#ball{position:absolute;left:0;bottom:-16px;z-index:4;pointer-events:none;color:var(--pen)}
+#grab{position:absolute;left:0;top:0;border-radius:50%;touch-action:none;cursor:grab;z-index:6;-webkit-user-select:none;user-select:none}
+#grab:active{cursor:grabbing}
 
 #log{padding-top:44px}
 .log{list-style:none;margin:clamp(36px,6vh,72px) 0 0;padding:0;max-width:860px}

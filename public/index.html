@@ -14,8 +14,8 @@
 <meta name="theme-color" content="#1a2cc4" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/touch.png">
-<link rel="preload" href="/fonts/sans-black.woff2?v=b0fe7b19" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=f2e46408">
+<link rel="preload" href="/fonts/sans-black.woff2?v=7544496c" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=ad0da35f">
 </head>
 <body>
 <canvas id="line" aria-hidden="true"></canvas>
@@ -86,11 +86,12 @@
   <div class="say">
     <h2 class="mid">不做东西的时候</h2>
     <div class="about">
-      <p>我在打球。</p>
-      <p class="go"><button type="button" class="link" id="music" aria-pressed="false">放一段音乐</button></p>
+      <p>我在打球。你也投一个，进了记一笔。</p>
+      <p class="go"><button type="button" class="link" id="shoot">投一个</button><button type="button" class="link" id="music" aria-pressed="false">放一段音乐</button></p>
     </div>
   </div>
-  <div class="court" id="court"><canvas id="ball" aria-hidden="true"></canvas></div>
+  <div class="court" id="court"><canvas id="ball" aria-hidden="true"></canvas><div id="grab"></div></div>
+  <p class="sr" id="made" role="status"></p>
   <div class="rule" id="floor"></div>
 </section>
 
@@ -127,6 +128,6 @@
   <p class="foot"><button type="button" class="link" id="copy">复制邮箱</button><a href="https://github.com/kael-7724">GitHub</a><a href="/hand/credits.txt">手写字形来源</a></p>
 </section>
 </main>
-<script src="/main.js?v=f2e46408"></script>
+<script src="/main.js?v=ad0da35f"></script>
 </body>
 </html>
