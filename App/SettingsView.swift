@@ -17,13 +17,13 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 4) {
             if groups.isEmpty {
                 Label("签名里没有 App Group：小组件读不到 App 的修改，只能显示内置课表。签名时请开启 App Group（或用带 App Group 的描述文件）。",
-                      systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                      systemImage: "exclamationmark.triangle").foregroundStyle(.primary)
             } else if let hb {
                 Label("小组件已连接（上次刷新 \(hb.date.formatted(date: .omitted, time: .shortened))）",
-                      systemImage: "checkmark.circle").foregroundStyle(.green)
+                      systemImage: "checkmark.circle").foregroundStyle(.primary)
             } else {
                 Label("App 已写入共享区，但还没收到小组件的回应。先把小组件加到负一屏，再点「刷新小组件」，回到这里看看。如果一直这样，说明签名时 App 和小组件被分到了不同的 Group。",
-                      systemImage: "questionmark.circle").foregroundStyle(.yellow)
+                      systemImage: "questionmark.circle").foregroundStyle(.secondary)
             }
             Text("App Group：" + (groups.isEmpty ? "无" : groups.joined(separator: ", ")))
                 .foregroundStyle(.secondary)

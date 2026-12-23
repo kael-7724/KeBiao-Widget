@@ -37,23 +37,25 @@ extension View {
     @ViewBuilder
     func glassButtonStyle(prominent: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
-            if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
+            if prominent { self.buttonStyle(.glassProminent).tint(.white).foregroundStyle(.black) }
+            else { self.buttonStyle(.glass).tint(.white) }
         } else {
-            if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+            if prominent { self.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black) }
+            else { self.buttonStyle(.bordered).tint(.white) }
         }
     }
 }
 
-/// App 背景：深色渐变 + 几团柔光，让玻璃有东西可以折射
+/// App 背景：纯黑底 + 几团很淡的白色柔光，让玻璃有东西可以折射（黑白配色）
 struct AppBackground: View {
     var body: some View {
         ZStack {
             Color.black
-            Circle().fill(Color(hex: "3460C8").opacity(0.45)).frame(width: 380).blur(radius: 120)
+            Circle().fill(Color.white.opacity(0.10)).frame(width: 380).blur(radius: 120)
                 .offset(x: -140, y: -260)
-            Circle().fill(Color(hex: "3F9187").opacity(0.40)).frame(width: 340).blur(radius: 120)
+            Circle().fill(Color.white.opacity(0.07)).frame(width: 340).blur(radius: 120)
                 .offset(x: 160, y: 120)
-            Circle().fill(Color(hex: "8A5BC8").opacity(0.30)).frame(width: 300).blur(radius: 120)
+            Circle().fill(Color.white.opacity(0.06)).frame(width: 300).blur(radius: 120)
                 .offset(x: -80, y: 520)
         }
         .ignoresSafeArea()

@@ -9,6 +9,7 @@ struct KeBiaoApp: App {
             ContentView()
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
+                .tint(.white)
         }
         .backgroundTask(.appRefresh(InboxClient.refreshTaskID)) {
             await InboxClient.backgroundCheck()
@@ -81,7 +82,7 @@ struct ContentView: View {
 
                     if !TimetableStore.isShared {
                         Text("提示：当前签名没有 App Group，小组件读不到这里的修改。到「设置 → 小组件」看详情。")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .padding()
@@ -255,7 +256,7 @@ struct ContentView: View {
             }) { c in
                 Button { editing = c } label: {
                     HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 3).fill(Color(hex: c.colorHex)).frame(width: 6)
+                        RoundedRectangle(cornerRadius: 3).fill((model.timetable.colorful ?? false) ? Color(hex: c.colorHex) : Color.white.opacity(0.55)).frame(width: 6)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.name).font(.body.bold())
                             Text("\(weekdayNames[c.weekday]) 第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")

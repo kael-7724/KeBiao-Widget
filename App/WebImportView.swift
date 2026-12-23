@@ -436,7 +436,7 @@ struct ImportPreviewView: View {
                         Section(weekdayNames[wd]) {
                             ForEach(day) { c in
                                 HStack(spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 3).fill(Color(hex: c.colorHex)).frame(width: 5)
+                                    RoundedRectangle(cornerRadius: 3).fill((model.timetable.colorful ?? false) ? Color(hex: c.colorHex) : Color.white.opacity(0.55)).frame(width: 5)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(c.name).bold()
                                         Text("第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")
@@ -514,7 +514,7 @@ struct ExamImportView: View {
                                 Spacer()
                                 Text(e.daysLeft <= 0 ? "今天" : "还有 \(e.daysLeft) 天")
                                     .font(.caption.bold())
-                                    .foregroundStyle(e.daysLeft <= 7 ? .red : .secondary)
+                                    .foregroundStyle(e.daysLeft <= 7 ? .primary : .secondary)
                             }
                             Text(e.start.formatted(.dateTime.month().day().weekday()) + "  " + e.timeText)
                                 .font(.caption).foregroundStyle(.secondary)
