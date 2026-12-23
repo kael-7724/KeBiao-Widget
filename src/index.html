@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kael</title>
+<meta name="description" content="Kael 的个人网站。有灵感的话，来跟我聊。">
+<meta property="og:title" content="Kael">
+<meta property="og:description" content="有灵感的话，来跟我聊。">
+<meta property="og:image" content="https://kkpcenluv.fun/og.png">
+<meta property="og:url" content="https://kkpcenluv.fun/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1a2cc4" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/touch.png">
+<link rel="preload" href="/fonts/sans-black.woff2?v=7544496c" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="line" aria-hidden="true"></canvas>
+
+<header class="wrap top">
+  <nav aria-label="页面导航"><a href="#shouji">手迹</a><a href="#gist">Gist</a><a href="#kebiao">课表</a><a href="#log">做过的事</a><a href="#idea">灵感</a></nav>
+</header>
+
+<main>
+<section class="hero wrap" id="hero">
+  <h1><span class="sr">Kael</span><span class="sign" id="sign"></span></h1>
+  <div class="intro">
+    <p class="lead">我是 Kael。</p>
+  </div>
+</section>
+
+<section class="work wrap" id="shouji">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2>手迹</h2>
+    <div class="about">
+      <p>起因是想让电脑写出我自己的字。我不要它写得完美：真人会连笔、会挤、会歪，这些小毛病都留着。所以同一句话，每一遍都不一样。</p>
+      <p class="go"><a href="https://claude.ai/artifact/Am1snLoC6GQqQYchSYyaz1">直接试用</a><a href="https://shouji.kkpcenluv.fun">登录完整版</a></p>
+      <p class="note">完整版要用邀请码注册。</p>
+    </div>
+  </div>
+  <div class="write">
+    <canvas id="ink" role="img" aria-label="手写效果"></canvas>
+    <div class="rule" id="rule"></div>
+    <form id="form"><input id="text" maxlength="12" value="今天也要好好写" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="输入要手写的字"><button>再写一遍</button></form>
+  </div>
+</section>
+
+<section class="work wrap" id="gist">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2 lang="en">Gist</h2>
+    <div class="about">
+      <p>起因是读考研英语要一直查词。现在划到哪个就翻译哪个，要背的词自己会亮出来。太基础的不标，不然满页都是线。</p>
+      <p class="go"><a href="https://gist.kkpcenluv.fun">打开 Gist</a><a href="https://github.com/kael-7724/gist-reader">看源码</a></p>
+      <p class="note">账号由我来开，想用就写信给我。</p>
+    </div>
+  </div>
+  <div class="read">
+    <p class="passage" id="passage" lang="en"></p>
+    <p class="gloss" id="gloss" aria-live="polite"></p>
+  </div>
+</section>
+
+<section class="work wrap" id="kebiao">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2>课表</h2>
+    <div class="about">
+      <p>起因是想划一下手机就看到这一周。考试按真实的开始和结束时间占格子，不会盖住一整节课。收到通知就截个图，AI 会把日程认出来。</p>
+      <p class="note">目前只装在我自己的手机上。</p>
+    </div>
+  </div>
+  <div class="week">
+    <p class="clock"><b id="time">00:00</b><span id="now"></span></p>
+    <div class="grid" id="grid"></div>
+    <p class="note">示例课表。线停在现在的时间，在表格上移动可以看一天里的其他时刻。</p>
+  </div>
+</section>
+
+<section class="work wrap" id="play">
+  <div class="turn" data-turn></div>
+  <div class="say">
+    <h2 class="mid">不做东西的时候</h2>
+    <div class="about">
+      <p>我在打球。你也投一个，进了记一笔。</p>
+      <p class="go"><button type="button" class="link" id="shoot">投一个</button><button type="button" class="link" id="music" aria-pressed="false">放一段音乐</button></p>
+    </div>
+  </div>
+  <div class="court" id="court"><canvas id="ball" aria-hidden="true"></canvas><div id="grab"></div></div>
+  <p class="sr" id="made" role="status"></p>
+  <div class="rule" id="floor"></div>
+</section>
+
+<section class="work wrap" id="log">
+  <div class="turn" data-turn></div>
+  <h2 class="mid">做过的事</h2>
+  <!-- 新做了东西，就在 class="next" 那条前面加一个 li，线会自己变长 -->
+  <ol class="log">
+    <li><time datetime="2026-11-10">2026 年 11 月 10 日</time><p>Gist 的第一版，能读文章，也能划词。</p></li>
+    <li><time datetime="2026-11-11">11 月 11 日</time><p>给 Gist 的单词卡加了一阵风。按住桌面空白的地方，牌会被吹开。</p></li>
+    <li><time datetime="2026-11-16">11 月 16 日</time><p>把 Gist 装进 iPhone。</p></li>
+    <li><time datetime="2026-12-07">12 月 7 日</time><p>课表上了负一屏，一块小组件放下一整周。</p></li>
+    <li><time datetime="2026-12-10">12 月 10 日</time><p>课表学会看截图，自己认出日程。</p></li>
+    <li><time datetime="2026-12-16">12 月 16 日</time><p>手迹开始写字，网页、iPhone、安卓平板都有。</p></li>
+    <li><time datetime="2026-12-17">12 月 17 日</time><p>手迹学会画图，电路图也像手画的。</p></li>
+    <li><time datetime="2026-12-23">12 月 23 日</time><p>画了这条线，也就是你在看的这个网站。</p></li>
+    <li class="next"><span>下一个</span><p>还没想好。也许是你的灵感。</p></li>
+  </ol>
+</section>
+
+<section class="idea wrap" id="idea">
+  <h2 class="mid">你有什么灵感？</h2>
+  <p class="ask">一句话就行，没想清楚也没关系。我们可以一起讨论，说不定就做出来了。</p>
+  <canvas id="note" role="img" aria-label="你写的灵感"></canvas>
+  <div class="rule" id="sill"></div>
+  <form id="send"><input id="spark" maxlength="60" placeholder="比如：会自己浇水的花盆" autocomplete="off" spellcheck="false" enterkeyhint="send" aria-label="写下你的灵感"><button>用邮件寄给 Kael</button></form>
+  <p class="note" id="sent" role="status">会打开你的邮件应用，内容已经填好。</p>
+</section>
+
+<section class="end wrap" id="mail">
+  <div class="turn" data-turn></div>
+  <div class="heart" id="heart"></div>
+  <p class="bye"><a href="mailto:kael@kkpcenluv.fun">kael@kkpcenluv.fun</a></p>
+  <p class="foot"><button type="button" class="link" id="copy">复制邮箱</button><a href="https://github.com/kael-7724">GitHub</a><a href="/hand/credits.txt">手写字形来源</a></p>
+</section>
+</main>
+<script src="/main.js"></script>
+</body>
+</html>
