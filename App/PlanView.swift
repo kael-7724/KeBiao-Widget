@@ -177,11 +177,11 @@ struct ItemEditor: View {
                 }
                 Section {
                     DatePicker("日期", selection: $draft.day, displayedComponents: .date)
-                    if !timed { Toggle("全天", isOn: $draft.allDay) }
+                    if !timed { Toggle("全天", isOn: $draft.allDay).tint(.switchOn) }
                     if timed || !draft.allDay {
                         DatePicker(draft.kind == "截止" ? "截止时间" : "开始", selection: $draft.start, displayedComponents: .hourAndMinute)
                         if draft.kind != "截止" {
-                            if !timed { Toggle("有结束时间", isOn: $draft.hasEnd) }
+                            if !timed { Toggle("有结束时间", isOn: $draft.hasEnd).tint(.switchOn) }
                             if timed || draft.hasEnd { DatePicker("结束", selection: $draft.end, displayedComponents: .hourAndMinute) }
                         }
                     }

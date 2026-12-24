@@ -62,7 +62,7 @@ struct SettingsView: View {
                     }
                     Toggle("课程用柔和彩色", isOn: Binding(
                         get: { model.timetable.colorful ?? false },
-                        set: { model.timetable.colorful = $0 }))
+                        set: { model.timetable.colorful = $0 })).tint(.switchOn)
                 } header: { Text("外观") } footer: {
                     Text("深浅色只影响 App，小组件始终跟随系统。")
                 }
@@ -159,7 +159,7 @@ struct TermEditor: View {
                     TextField("名称", text: Binding(get: { term.name }, set: { v in set { $0.name = v } }))
                     Toggle("区分周次（单双周等）", isOn: Binding(
                         get: { term.start != nil },
-                        set: { v in set { $0.start = v ? WeekGridView.monday(of: Date()) : nil } }))
+                        set: { v in set { $0.start = v ? WeekGridView.monday(of: Date()) : nil } })).tint(.switchOn)
                     if let start = term.start {
                         DatePicker("第 1 周的周一", selection: Binding(
                             get: { start }, set: { v in set { $0.start = WeekGridView.monday(of: v) } }), displayedComponents: .date)
@@ -244,8 +244,8 @@ struct ReminderSettings: View {
                     Text("关").tag(0)
                     ForEach([5, 10, 15, 20, 30, 45], id: \.self) { Text("提前 \($0) 分钟").tag($0) }
                 }
-                Toggle("考试提醒", isOn: $exam)
-                Toggle("截止提醒", isOn: $deadline)
+                Toggle("考试提醒", isOn: $exam).tint(.switchOn)
+                Toggle("截止提醒", isOn: $deadline).tint(.switchOn)
             } footer: {
                 Text("考试：前一天 20:00 和开考前 1 小时。截止：前一天 20:00 和截止前 2 小时。系统最多排 64 条，课前提醒大约能排两周，偶尔打开一次 App 就会续上。")
             }

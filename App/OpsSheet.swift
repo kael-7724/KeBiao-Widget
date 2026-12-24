@@ -127,11 +127,11 @@ struct OpEditor: View {
                 TextField("名称", text: $draft.title)
                 Picker("类型", selection: $draft.kind) { ForEach(ItemDraft.kinds, id: \.self) { Text($0) } }
                 DatePicker("日期", selection: $draft.day, displayedComponents: .date)
-                Toggle("全天", isOn: $draft.allDay)
+                Toggle("全天", isOn: $draft.allDay).tint(.switchOn)
                 if !draft.allDay {
                     DatePicker(draft.kind == "截止" ? "截止时间" : "开始", selection: $draft.start, displayedComponents: .hourAndMinute)
                     if draft.kind != "截止" {
-                        Toggle("有结束时间", isOn: $draft.hasEnd)
+                        Toggle("有结束时间", isOn: $draft.hasEnd).tint(.switchOn)
                         if draft.hasEnd { DatePicker("结束", selection: $draft.end, displayedComponents: .hourAndMinute) }
                     }
                 }

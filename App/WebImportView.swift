@@ -479,7 +479,7 @@ struct ImportPreviewView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    Toggle("区分周次", isOn: $useWeeks)
+                    Toggle("区分周次", isOn: $useWeeks).tint(.switchOn)
                     if useWeeks {
                         DatePicker("第 1 周的周一", selection: $firstMonday, displayedComponents: .date)
                     }
@@ -572,7 +572,7 @@ struct ExamImportView: View {
         NavigationStack {
             List {
                 Section {
-                    Toggle("不导入已经考完的", isOn: $skipPast)
+                    Toggle("不导入已经考完的", isOn: $skipPast).tint(.switchOn)
                 } footer: {
                     Text("会更新之前从教务导入的考试，你手动加的考试会保留。")
                 }

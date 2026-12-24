@@ -39,7 +39,7 @@ struct SyncPreview: View {
                 }
                 if !diff.editedKept.isEmpty {
                     Section {
-                        Toggle("保留我改过的课", isOn: $keepEdits)
+                        Toggle("保留我改过的课", isOn: $keepEdits).tint(.switchOn)
                         ForEach(diff.editedKept, id: \.self) { Text($0).font(.callout) }
                     } footer: { Text("关掉后会用教务系统里的内容覆盖。") }
                 }
@@ -55,8 +55,8 @@ struct SyncPreview: View {
                         ForEach(diff.newGrades) { Text("新：\($0.name)").font(.callout) }
                     }
                     if let n = result.notices { LabeledContent("调课通知", value: "\(n.count) 条") }
-                    if diff.periodsDiffer { Toggle("节次时间也用教务的", isOn: $usePeriods) }
-                    if !Holidays.isFilled(model.timetable) { Toggle("填入 2027 年法定节假日", isOn: $fillHolidays) }
+                    if diff.periodsDiffer { Toggle("节次时间也用教务的", isOn: $usePeriods).tint(.switchOn) }
+                    if !Holidays.isFilled(model.timetable) { Toggle("填入 2027 年法定节假日", isOn: $fillHolidays).tint(.switchOn) }
                 } footer: {
                     if !result.errors.isEmpty { Text("这几项没取到，会保留原来的：" + result.errors.joined(separator: "、")) }
                     else { Text("成绩和通知只存在这台手机里。如果开了 AI 收件箱，课程名、时间和教室会发到你自己的服务器，用来帮助识别。") }

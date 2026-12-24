@@ -12,7 +12,6 @@ struct KeBiaoApp: App {
                 .environmentObject(model)
                 .preferredColorScheme(appearance == "dark" ? .dark : (appearance == "light" ? .light : nil))
                 .tint(.primary)
-                .toggleStyle(MonoSwitch())
         }
         .backgroundTask(.appRefresh(InboxClient.refreshTaskID)) {
             await InboxClient.backgroundCheck()
@@ -25,13 +24,6 @@ extension Color {
     static let inverse = Color(uiColor: .systemBackground)
     /// 开关打开时的底色：深色模式不能用纯白，否则和白色圆钮混在一起
     static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.55, alpha: 1) : .black })
-}
-
-/// 直接给开关本身上色，盖过全局的黑白 tint
-struct MonoSwitch: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration).toggleStyle(.switch).tint(.switchOn)
-    }
 }
 
 @MainActor final class TimetableModel: ObservableObject {
