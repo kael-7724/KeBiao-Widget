@@ -3,14 +3,18 @@ import { ZH, EN, NAME } from './names.js';
 const UA = 'ipcheck/1.0 (+https://kkpcenluv.fun; kael@kkpcenluv.fun)';
 const pct = n => Math.max(0, Math.min(1, n / 100));
 class Say extends Error {}                       // 可以直接给人看的错误
+// 把对方报错的原话记进日志，key 和长串字符先抹掉
+export const clean = t => String(t).replace(/[A-Za-z0-9_\-]{16,}/g, '***').replace(/\s+/g, ' ').slice(0, 300);
+const note = async (url, r, t) => console.error('refused', new URL(url).hostname, r.status, clean(t ?? await r.text().catch(() => '')));
 async function get(url, init = {}) {
   const r = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...init.headers }, signal: AbortSignal.timeout(5000) });
+  if (!r.ok) await note(url, r);
   if (r.status === 429) throw new Say('今天的查询额度用完了');
   if (r.status === 401 || r.status === 403) throw new Say(init.keyed ? 'key 无效或没有权限' : '对方拒绝了请求');
   if (r.status === 402) throw new Say('套餐额度用完了');
   if (!r.ok) throw new Say(`对方返回 ${r.status}`);
   const t = await r.text();
-  try { return JSON.parse(t); } catch { console.error('not json', new URL(url).hostname, r.status, r.headers.get('content-type'), t.slice(0, 300)); throw new Say('对方返回的内容看不懂'); }
+  try { return JSON.parse(t); } catch { console.error('not json', new URL(url).hostname, r.status, r.headers.get('content-type'), clean(t)); throw new Say('对方返回的内容看不懂'); }
 }
 const yes = (o, m) => Object.entries(m).filter(([k]) => o?.[k]).map(([, v]) => v).join('、');
 
@@ -89,6 +93,7 @@ export const SOURCES = [
   { id: 'proxycheck', group: 'risk', name: 'ProxyCheck.io', key: 'PROXYCHECK_KEY', keyless: true, ttl: 6, async run({ ip, key }) {
     const j = await get(`https://proxycheck.io/v3/${ip}${key ? `?key=${encodeURIComponent(key)}` : ''}`, { keyed: !!key });
     const d = j[ip] || Object.entries(j).find(([k, v]) => /[.:]/.test(k) && v?.detections)?.[1];
+    if (!d?.detections) console.error('refused proxycheck', clean(JSON.stringify([j.status, j.message])));
     if (!d?.detections) throw new Say(j.status === 'denied' ? '今天的查询额度用完了' : '没有返回结果');
     const x = d.detections, conf = x.anonymous ? pct(x.confidence ?? 100) : 1;
     const t = yes(x, { tor: 'Tor', proxy: '代理', vpn: 'VPN', compromised: '被入侵', scraper: '爬虫', hosting: '机房' });
@@ -110,6 +115,7 @@ export const SOURCES = [
   } },
   { id: 'ipqs', scarce: true, group: 'risk', name: 'IPQualityScore', key: 'IPQS_KEY', ttl: 24, async run({ ip, key }) {
     const j = await get(`https://www.ipqualityscore.com/api/json/ip/${encodeURIComponent(key)}/${ip}?strictness=0&allow_public_access_points=true`, { keyed: true });
+    if (!j.success) console.error('refused ipqs', clean(j.message));
     if (!j.success) throw new Say(/key/i.test(j.message) ? 'key 无效' : /exceed|quota|limit|credit/i.test(j.message) ? '查询额度用完了' : '没有返回结果');
     const k = j.tor ? 'tor' : j.vpn ? 'vpn' : j.proxy ? 'proxy' : '';
     const net = { Residential: 'residential', Mobile: 'mobile', Corporate: 'business', Education: 'education', 'Data Center': 'hosting' }[j.connection_type] || (j.mobile ? 'mobile' : undefined);
