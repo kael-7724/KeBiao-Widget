@@ -56,7 +56,10 @@ header{min-height:44px}
 #profile dt{color:var(--soft);font-size:15px}
 #profile dd{overflow-wrap:anywhere}
 .bar{margin-top:48px}
-#sources{list-style:none;columns:2 400px;column-gap:48px;margin-top:8px}
+#sources{columns:2 400px;column-gap:48px;margin-top:8px}
+#sources section{break-inside:avoid;padding:18px 0 14px}
+#sources ul{list-style:none}
+h3{margin:0 0 4px;font-size:17px;font-weight:400;color:var(--soft)}
 #sources li{display:grid;grid-template-columns:9.2em 1fr;gap:16px;padding:9px 0;border-bottom:1px solid var(--hair);break-inside:avoid}
 #sources b{font-weight:900}
 #sources span{overflow-wrap:anywhere}

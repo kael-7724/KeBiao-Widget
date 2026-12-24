@@ -7,6 +7,9 @@ const KEYS = {
   proxycheck: ['PROXYCHECK_KEY', 'https://proxycheck.io/dashboard'], ip2proxy: ['IP2LOCATION_KEY', 'https://www.ip2location.io/sign-up'],
   abuseipdb: ['ABUSEIPDB_KEY', 'https://www.abuseipdb.com/register'], ipqs: ['IPQS_KEY', 'https://www.ipqualityscore.com/create-account'],
   ipregistry: ['IPREGISTRY_KEY', 'https://dashboard.ipregistry.co/signup'], urlhaus: ['ABUSECH_KEY', 'https://auth.abuse.ch/'],
+  scamalytics: ['SCAMALYTICS_KEY', 'https://scamalytics.com/ip/api/signup?monthly_api_calls=5000'], ip2location: ['IP2LOCATION_KEY', 'https://www.ip2location.io/sign-up'],
+  ipapiis: ['IPAPIIS_KEY', 'https://ipapi.is/app/signup'], maxmind: ['MAXMIND_KEY', 'https://www.maxmind.com/en/geolite2/signup'],
+  ipinfo: ['IPINFO_TOKEN', 'https://ipinfo.io/signup'], radar: ['RADAR_TOKEN', 'https://dash.cloudflare.com/profile/api-tokens'],
   ipdata: ['IPDATA_KEY', 'https://ipdata.co/sign-up.html'], spur: ['SPUR_TOKEN', 'https://spur.us/pricing'],
 };
 let me = {}, last = null, busy = 0;
@@ -49,9 +52,13 @@ function show(d) {
   $('#verdict').textContent = `${why}可信度${d.confidence}，${d.total} 个来源里有 ${d.used} 个给了结果。`;
   $('#steps').replaceChildren(...d.steps.map(s => { const r = el('div', null, s.cut ? '' : 'zero'); r.append(el('dt', s.name), el('dd', s.why), el('dd', s.cut ? `−${s.cut}` : '0')); return r; }));
   const p = d.profile;
-  $('#profile').replaceChildren(...[['位置', p.place], ['运营商', p.org], ['自治系统', [p.asn, p.prefix].filter(Boolean).join('，')], ['主机名', p.host]].filter(x => x[1]).map(([k, v]) => { const r = el('div'); r.append(el('dt', k), el('dd', v)); return r; }));
+  $('#profile').replaceChildren(...[['位置', p.place], ['运营商', p.org], ['IP 归属', d.native == null ? '' : d.native ? '原生 IP' : '广播 IP'], ['自治系统', [p.asn, p.prefix].filter(Boolean).join('，')], ['主机名', p.host]].filter(x => x[1]).map(([k, v]) => { const r = el('div'); r.append(el('dt', k), el('dd', v)); return r; }));
   const off = d.sources.filter(s => s.state === 'nokey' || s.state === 'locked');
-  $('#sources').replaceChildren(...d.sources.filter(s => !off.includes(s)).map(s => { const r = el('li', null, s.state === 'ok' ? '' : 'dim'); r.append(el('b', s.name), el('span', s.say)); return r; }));
+  $('#sources').replaceChildren(...[['risk', '代理与信誉'], ['list', '黑名单'], ['route', '路由与注册'], ['geo', '归属地']].flatMap(([g, title]) => {
+    const l = d.sources.filter(s => s.group === g && !off.includes(s)); if (!l.length) return [];
+    const u = el('ul'); u.append(...l.map(s => { const r = el('li', null, s.state === 'ok' ? '' : 'dim'); r.append(el('b', s.name), el('span', s.say)); return r; }));
+    const x = el('section'); x.append(el('h3', title), u); return [x];
+  }));
   const o = $('#off'); o.replaceChildren();
   const nokey = off.filter(s => s.state === 'nokey'), locked = off.filter(s => s.state === 'locked');
   if (nokey.length) { const q = el('p', '还没接上：'); nokey.forEach((s, i) => { const a = el('a', s.name); a.href = KEYS[s.id][1]; a.title = `拿到 key 后填到 ${KEYS[s.id][0]}`; a.target = '_blank'; a.rel = 'noreferrer'; q.append(i ? '、' : '', a, `（${KEYS[s.id][0]}）`); }); const c = el('a', 'Worker 设置'); c.href = 'https://dash.cloudflare.com/?to=/:account/workers/services/view/ipcheck/production/settings'; c.target = '_blank'; c.rel = 'noreferrer'; q.append('。点名字去注册，拿到 key 后在 ', c, ' 里加成同名的加密变量。'); o.append(q); }
@@ -61,7 +68,7 @@ function show(d) {
 
 async function go(ip, fresh) {
   ip = ip.trim(); if (!ip) return $('#ip').focus();
-  const id = ++busy; $('#ip').value = ip; $('#msg').textContent = '正在问 16 个来源';
+  const id = ++busy; $('#ip').value = ip; $('#msg').textContent = '正在问 32 个来源';
   $('#result').hidden = false; trace(null, 'wait');
   for (const s of ['#steps', '#profile', '#sources', '#off', '#verdict']) $(s).replaceChildren();
   document.querySelector('.bar').hidden = true;

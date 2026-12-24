@@ -26,14 +26,14 @@ async function login(req, env, who) {
 }
 
 /* ---------- 查询 ---------- */
-async function one(src, addr, env, ctx, full, fresh) {
-  const base = { id: src.id, name: src.name }, key = full && src.key ? env[src.key] : '';
-  if (addr.v === 6 && src.list) return { ...base, state: 'skip', v6: true, say: '只有 IPv4 数据' };
+async function one(src, addr, env, ctx, full, fresh, memo) {
+  const base = { id: src.id, name: src.name, group: src.group }, key = full && src.key ? env[src.key] : '';
+  if (addr.v === 6 && src.v4only) return { ...base, state: 'skip', v6: true, say: '只有 IPv4 数据' };
   if (src.key && !key && !src.keyless) return env[src.key] ? { ...base, state: 'locked', say: '登录后可用' } : { ...base, state: 'nokey', say: '还没填 key' };
-  const ck = src.ttl && new Request(`https://ipcheck.internal/v1/${src.id}/${key ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
+  const ck = src.ttl && new Request(`https://ipcheck.internal/v3/${src.id}/${key ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
   if (ck && !fresh) { const hit = await caches.default.match(ck); if (hit) return { ...await hit.json(), cached: true }; }
   try {
-    const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env }) };
+    const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env, memo }) };
     if (ck) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
     return r;
   } catch (e) {
@@ -44,11 +44,13 @@ async function one(src, addr, env, ctx, full, fresh) {
     return { ...base, state: 'error', say: e instanceof Say ? e.message : e.name === 'TimeoutError' ? '对方超时没回应' : '连接失败' };
   }
 }
-function profile(rs) {
-  const i = Object.fromEntries(rs.filter(r => r.info).map(r => [r.id, r.info])), pick = (k, ...ids) => ids.map(x => i[x]?.[k]).find(Boolean) || '';
-  const all = ['rpki', 'ipregistry', 'proxycheck', 'ip2proxy', 'ipqs', 'ipdata', 'spur', 'abuseipdb'];
-  const zh = i.ip2region?.zh || [], place = zh.length > 1 || /^(台湾|香港|澳门)$/.test(zh[0]) ? zh : (pick('place', 'ipregistry', 'proxycheck', 'ip2proxy', 'ipqs', 'ipdata') || zh);
-  return { place: [...new Set([...place].filter(Boolean))].join(' '), org: pick('org', 'proxycheck', ...all), asn: pick('asn', ...all), host: pick('host', ...all), prefix: i.rpki?.prefix || '' };
+function profile(rs, cc) {
+  const by = Object.fromEntries(rs.filter(r => r.info).map(r => [r.id, r])), pick = (k, ids) => ids.map(x => by[x]?.info[k]).find(Boolean) || '';
+  const all = ['ripestat', 'ipregistry', 'proxycheck', 'ip2location', 'ipinfo', 'ipapi', 'ipguide', 'ipwhois', 'ipqs', 'ipdata', 'spur', 'abuseipdb', 'maxmind', 'ipapiis'];
+  // 位置只取跟多数家国家一致的来源，优先中文、优先写得细的
+  const same = ['maxmind', 'ipapi', 'bilibili', 'ip2region', 'ipregistry', 'proxycheck', 'ip2location', 'ipqs', 'ipdata'].map(x => by[x]).filter(r => r && (!cc || r.cc === cc)).map(r => r.info.zh || r.info.place || []);
+  const place = same.map(a => [...new Set(a.filter(Boolean))]).filter(a => a.length).sort((a, b) => b.length - a.length)[0] || [];
+  return { place: place.join(' '), org: pick('org', ['proxycheck', ...all]), asn: pick('asn', all), host: pick('host', all), prefix: pick('prefix', ['ripestat', 'ipguide']) };
 }
 
 export default {
@@ -63,8 +65,10 @@ export default {
     if (!addr) return json({ error: '这不是有效的 IP 地址' }, 400);
     if (isPrivate(addr)) return json({ error: '这是内网或保留地址，没有纯净度可查' }, 400);
     if (!full && env.CHECK_RL && !(await env.CHECK_RL.limit({ key: who })).success) return json({ error: '查得太频繁，一分钟后再来' }, 429);
-    const rs = await Promise.all(SOURCES.map(s => one(s, addr, env, ctx, full, full && u.searchParams.has('fresh'))));
-    return json({ ip: addr.ip, at: Date.now(), login: full, ...score(rs), profile: profile(rs), sources: rs.map(({ info, ...r }) => r) });
+    const m = {}, memo = (k, f) => m[k] ||= f();   // 同一次查询里共用的请求只发一遍
+    const rs = await Promise.all(SOURCES.map(s => one(s, addr, env, ctx, full, full && u.searchParams.has('fresh'), memo)));
+    const sc = score(rs);
+    return json({ ip: addr.ip, at: Date.now(), login: full, ...sc, profile: profile(rs, sc.cc), sources: rs.map(({ info, ...r }) => r) });
   },
   async scheduled(_, env) {
     const r = await Promise.allSettled(Object.keys(LISTS).map(id => refresh(env, id)));
