@@ -83,6 +83,7 @@ type result struct {
 	Loc string `json:"loc,omitempty"`
 	MS  int64  `json:"ms,omitempty"`
 	Err string `json:"err,omitempty"`
+	Why string `json:"why,omitempty"` // 原始报错，排查问题时看
 }
 
 // Probe 通过一个节点访问 urls（空格分隔，依次尝试），返回出口 IP。urls 里的页面要返回 cdn-cgi/trace 那种 ip=… 或一行 IP
@@ -96,7 +97,7 @@ func probe(raw string, urls []string, limit time.Duration) (r result) {
 	var err error
 	defer func() {
 		if err != nil {
-			r = result{Err: human(err)}
+			r = result{Err: human(err), Why: short(err.Error())}
 		}
 	}()
 	defer rescue(&err)
@@ -184,6 +185,13 @@ func human(err error) string {
 	default:
 		return "连不上"
 	}
+}
+
+func short(s string) string {
+	if r := []rune(s); len(r) > 160 {
+		return string(r[len(r)-160:])
+	}
+	return s
 }
 
 func rescue(err *error) {

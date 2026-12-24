@@ -25,10 +25,11 @@ final class Walk: XCTestCase {
         app.launch(); app.tabBars.buttons["节点"].tap(); XCTAssert(app.buttons["导入订阅"].waitForExistence(timeout: 10)); sleep(1); shot("nodes-empty")
         app.buttons["导入订阅"].tap(); let u = app.textFields["url"]; XCTAssert(u.waitForExistence(timeout: 5)); u.tap(); u.typeText("http://localhost:8099/sub.yaml")
         app.textFields["name"].tap(); app.textFields["name"].typeText("Test"); shot("add"); app.buttons["导入"].tap()
-        XCTAssert(has("6 个节点，5 个能连上", 90)); sleep(1); shot("nodes")
+        let ok = has("6 个节点，5 个能连上", 90); sleep(1); shot("nodes")
+        if !ok { app.terminate(); app.launchArguments += ["-why", "1"]; app.launch(); app.tabBars.buttons["节点"].tap(); sleep(2) }
         for t in app.staticTexts.allElementsBoundByIndex.map(\.label) { print("SEEN", t) }
         for t in app.buttons.allElementsBoundByIndex.map(\.label) { print("SEEN btn", t) }
-        XCTAssert(has("拒绝连接"))
+        XCTAssert(ok); XCTAssert(has("拒绝连接"))
         app.terminate(); app.launch(); app.tabBars.buttons["节点"].tap(); XCTAssert(has("5 个能连上", 10))   // 重开后还在
         app.buttons.containing(NSPredicate(format: "label CONTAINS '日本'")).firstMatch.tap(); sleep(5); shot("node-report")
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["测一遍"].tap(); sleep(1); shot("nodes-busy"); XCTAssert(has("6 个节点，5 个能连上", 90))

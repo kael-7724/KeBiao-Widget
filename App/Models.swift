@@ -33,7 +33,7 @@ struct Node: Codable, Identifiable, Hashable {
     var key: String, name: String, type: String, server: String
     /// 连接用的完整配置，只留在手机里，不会上传
     var raw: String?
-    var exit: String?, prev: String?, changed: Double?, loc: String?, ms: Int?, err: String?
+    var exit: String?, prev: String?, changed: Double?, loc: String?, ms: Int?, err: String?, why: String?
     var score: Int?, grade: String?, net: String?, native: Bool?, place: String?, org: String?
     var id: String { key }
     var moved: Bool { prev != nil && prev != exit && Date().timeIntervalSince1970 * 1000 - (changed ?? 0) < 3 * 864e5 }

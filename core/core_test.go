@@ -67,7 +67,7 @@ func TestProbe(t *testing.T) {
 - {name: tuic, type: tuic, server: 127.0.0.2, port: 21008, uuid: UU, password: pw, skip-cert-verify: true, alpn: [h3]}
 - {name: anytls, type: anytls, server: 127.0.0.2, port: 21009, password: pw, skip-cert-verify: true}
 `
-	for _, n := range append(parse(t, strings.ReplaceAll(y, "UU", uuid)), parse(t, vm("linkvmess", "21004", "ws", "/ws")+"\nss://"+base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw"))+"@127.0.0.2:21001#linkss")...) {
+	for _, n := range append(parse(t, strings.ReplaceAll(y, "UU", uuid)), parse(t, vm("linkvmess", "21004", "ws", "/ws")+"\nss://"+base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw"))+"@127.0.0.2:21001#linkss\nss://"+base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw"))+"@node.test.local:21001#域名节点\nhysteria2://pw@node.test.local:21007?insecure=1#域名HY2")...) {
 		got := Probe(n.Raw, bad.URL+" "+echo.URL, 5000)
 		t.Log(n.Name, got)
 		if !strings.Contains(got, `"ip":"203.0.113.9","loc":"HK"`) {

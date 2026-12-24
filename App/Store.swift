@@ -39,7 +39,7 @@ struct Site {
 enum Core {
     private static let queue = DispatchQueue(label: "core", qos: .userInitiated, attributes: .concurrent)
     private struct Found: Decodable { let key: String, name: String, type: String, server: String, raw: String }
-    struct Exit: Decodable { var ip: String?, loc: String?, ms: Int?, err: String? }
+    struct Exit: Decodable { var ip: String?, loc: String?, ms: Int?, err: String?, why: String? }
 
     static func parse(_ text: String) async throws -> [Node] {
         try await withCheckedThrowingContinuation { c in
@@ -120,7 +120,7 @@ enum Core {
         if subs[i].tested != nil { await upload(subs[i]) }
     }
     private func upload(_ s: Sub) async {
-        let clean = s.nodes.map { n in var n = n; n.raw = nil; return n }
+        let clean = s.nodes.map { n in var n = n; n.raw = nil; n.why = nil; return n }
         let _: Site.Done? = try? await Site.call("nodes", ["id": s.id], method: "PUT", body: Pack(nodes: clean, at: Date().timeIntervalSince1970 * 1000, tested: true, info: s.info))
     }
 
@@ -216,7 +216,7 @@ enum Core {
         if let last { throw last }
     }
     private func note(_ e: Core.Exit, _ n: inout Node) {
-        n.err = e.err
+        n.err = e.err; n.why = e.why
         guard let ip = e.ip else { n.prev = n.exit ?? n.prev; n.changed = nil; n.exit = nil; n.ms = nil; n.score = nil; n.grade = nil; n.net = nil; n.native = nil; n.place = nil; n.org = nil; return }
         let before = n.exit ?? n.prev
         if n.exit != ip { n.score = nil; n.grade = nil; n.net = nil; n.native = nil; n.place = nil; n.org = nil }

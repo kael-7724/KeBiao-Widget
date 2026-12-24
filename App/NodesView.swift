@@ -53,6 +53,7 @@ private struct SubCard: View {
                 Group { if n.exit != nil { NavigationLink(value: n) { row }.buttonStyle(.plain) } else { row } }
                     .contextMenu {
                         if let e = n.exit { Button("复制出口 IP", systemImage: "doc.on.doc") { UIPasteboard.general.string = e } }
+                        if let w = n.why { Section(w) { Button("复制报错", systemImage: "exclamationmark.bubble") { UIPasteboard.general.string = w } } }
                         if n.raw != nil { Button("只测这个节点", systemImage: "play") { store.start(sub.id, only: n.key) } }
                         if n.moved, let p = n.prev { Section("之前的出口是 \(p)") { Button("复制之前的 IP", systemImage: "clock") { UIPasteboard.general.string = p } } }
                     }
@@ -63,6 +64,7 @@ private struct SubCard: View {
     }
     private func line(_ n: Node) -> String {
         if let e = n.exit { return [e, n.place ?? n.loc ?? "", n.ms.map { "\($0) ms" } ?? ""].filter { !$0.isEmpty }.joined(separator: "，") }
+        if Launch.value("-why") != nil, let w = n.why { return w }
         return n.err ?? "\(n.type)，还没测"
     }
 }
