@@ -27,8 +27,8 @@ extension View {
     }
     func sheetCard(_ padding: CGFloat = 20) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tone.sheet, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .shadow(color: .black.opacity(0.05), radius: 14, y: 6)
+            // 阴影只给底板，不然字也会带影子
+            .background { RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Tone.sheet).shadow(color: .black.opacity(0.05), radius: 14, y: 6) }
     }
 }
 
@@ -84,13 +84,13 @@ struct Tag: View {
 
 /// 一行放不下就换行
 struct Flow: Layout {
-    var gap: CGFloat = 8
+    var gap: CGFloat = 8, centered = false
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? 320, r = rows(w, subviews)
         return CGSize(width: w, height: r.last.map { $0.y + $0.h } ?? 0)
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for r in rows(b.width, subviews) { for (i, x) in r.items { subviews[i].place(at: CGPoint(x: b.minX + x, y: b.minY + r.y), proposal: .unspecified) } }
+        for r in rows(b.width, subviews) { let pad = centered ? (b.width - (r.items.last.map { $0.1 + subviews[$0.0].sizeThatFits(.unspecified).width } ?? 0)) / 2 : 0; for (i, x) in r.items { subviews[i].place(at: CGPoint(x: b.minX + pad + x, y: b.minY + r.y), proposal: .unspecified) } }
     }
     private func rows(_ w: CGFloat, _ s: Subviews) -> [(y: CGFloat, h: CGFloat, items: [(Int, CGFloat)])] {
         var out: [(y: CGFloat, h: CGFloat, items: [(Int, CGFloat)])] = [], x: CGFloat = 0

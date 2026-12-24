@@ -39,7 +39,7 @@ struct LookupView: View {
             Mark().padding(.bottom, 40)
             field.padding(.horizontal, 20)
             if let trouble { Text(trouble).font(.subheadline).foregroundStyle(Tone.quiet).padding(.top, 14) }
-            Flow(gap: 10) {
+            Flow(gap: 10, centered: true) {
                 if !store.me.ip.isEmpty { quick("scope", "我的 IP", store.me.ip) }
                 ForEach(store.recents.filter { $0 != store.me.ip }.prefix(4), id: \.self) { quick("clock.arrow.circlepath", $0, $0) }
             }.padding(.horizontal, 20).padding(.top, 18)

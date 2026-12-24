@@ -12,7 +12,7 @@ struct Report: Codable, Identifiable, Hashable {
         /// 沿用以前的结果时写上日期
         var words: String {
             guard let kept else { return say }
-            return say + "，" + Date(timeIntervalSince1970: kept / 1000).formatted(.dateTime.month(.defaultDigits).day()) + " 查的"
+            return say + "，" + Date(timeIntervalSince1970: kept / 1000).formatted(.dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh_CN"))) + " 查的"
         }
     }
     let ip: String, score: Int?, grade: String, cap: Cap?, net: String, confidence: String, used: Int, total: Int
@@ -49,7 +49,7 @@ struct Sub: Codable, Identifiable, Hashable {
         for p in (info ?? "").split(separator: ";") { let k = p.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }; if k.count == 2 { v[k[0].lowercased()] = Double(k[1]) } }
         var out: [String] = []
         if let t = v["total"], t > 0 { out.append("剩 \(Int(max(0, t - (v["upload"] ?? 0) - (v["download"] ?? 0)) / 1_073_741_824)) GB") }
-        if let e = v["expire"], e > 0 { out.append(Date(timeIntervalSince1970: e).formatted(.dateTime.year().month(.defaultDigits).day()) + " 到期") }
+        if let e = v["expire"], e > 0 { out.append(Date(timeIntervalSince1970: e).formatted(.dateTime.year().month(.defaultDigits).day().locale(Locale(identifier: "zh_CN"))) + " 到期") }
         return out.joined(separator: "，")
     }
     var sorted: [Node] { nodes.enumerated().sorted { a, b in rank(a.element) != rank(b.element) ? rank(a.element) > rank(b.element) : a.offset < b.offset }.map(\.element) }

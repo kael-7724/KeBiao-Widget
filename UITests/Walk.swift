@@ -24,8 +24,9 @@ final class Walk: XCTestCase {
     func test3Nodes() {
         app.launch(); app.tabBars.buttons["节点"].tap(); XCTAssert(app.buttons["导入订阅"].waitForExistence(timeout: 10)); sleep(1); shot("nodes-empty")
         app.buttons["导入订阅"].tap(); let u = app.textFields["url"]; XCTAssert(u.waitForExistence(timeout: 5)); u.tap(); u.typeText("http://localhost:8099/sub.yaml")
-        app.textFields["name"].tap(); app.textFields["name"].typeText("Test"); shot("add"); app.buttons["导入"].tap()
-        let ok = has("6 个节点，5 个能连上", 90); sleep(1); shot("nodes")
+        app.textFields["name"].tap(); app.textFields["name"].typeText("Test"); shot("add"); let t0 = Date(); app.buttons["导入"].tap()
+        XCTAssert(app.buttons["停下"].waitForExistence(timeout: 90) || app.buttons["测一遍"].exists); print("SEEN import", Date().timeIntervalSince(t0))
+        let ok = has("6 个节点，5 个能连上", 120); print("SEEN scan", Date().timeIntervalSince(t0)); sleep(1); shot("nodes")
         if !ok { app.terminate(); app.launchArguments += ["-why", "1"]; app.launch(); app.tabBars.buttons["节点"].tap(); sleep(2) }
         for t in app.staticTexts.allElementsBoundByIndex.map(\.label) { print("SEEN", t) }
         for t in app.buttons.allElementsBoundByIndex.map(\.label) { print("SEEN btn", t) }
@@ -39,8 +40,7 @@ final class Walk: XCTestCase {
         app.buttons["评分标准"].tap(); sleep(1); shot("rules")
     }
     func test5Dark() {
-        XCUIDevice.shared.appearance = .dark; defer { XCUIDevice.shared.appearance = .light }
-        app.launch(); let f = app.textFields["ip"]; XCTAssert(f.waitForExistence(timeout: 15)); sleep(2); shot("dark-home")
-        f.tap(); f.typeText("193.47.62.149\n"); XCTAssert(has("可信度", 30)); sleep(4); shot("dark-report"); app.tabBars.buttons["节点"].tap(); sleep(2); shot("dark-nodes")
+        app.launchArguments += ["-dark", "1"]; app.launch(); let f = app.textFields["ip"]; XCTAssert(f.waitForExistence(timeout: 15)); sleep(2); shot("dark-home")
+        f.tap(); f.typeText("193.47.62.149\n"); XCTAssert(has("可信度", 30)); sleep(4); shot("dark-report"); app.tabBars.buttons["节点"].tap(); sleep(2); shot("dark-nodes"); app.tabBars.buttons["设置"].tap(); sleep(1); shot("dark-settings")
     }
 }

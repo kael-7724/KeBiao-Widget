@@ -75,7 +75,7 @@ jobs:
             | grep -E "error:|SEEN|Test Case|TEST (SUCC|FAIL)|BUILD|Undefined|ld:"
       - name: Export screenshots
         if: always()
-        run: xcrun xcresulttool export attachments --path t.xcresult --output-path tested || true; tail -5 e2e/srv.log || true
+        run: xcrun simctl spawn booted log show --last 20m --style compact --predicate 'eventMessage CONTAINS "IPCORE"' | grep IPCORE | tail -5; xcrun xcresulttool export attachments --path t.xcresult --output-path tested || true; tail -5 e2e/srv.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: tested, path: tested }

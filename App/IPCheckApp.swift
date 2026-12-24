@@ -6,7 +6,7 @@ struct IPCheckApp: App {
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            RootView().environment(store).tint(Tone.ink)
+            RootView().environment(store).tint(Tone.ink).preferredColorScheme(Launch.value("-dark") == nil ? nil : .dark)
                 .onChange(of: phase, initial: true) { _, p in if p == .active { Task { await store.wake() } } }
         }
     }

@@ -45,7 +45,8 @@ enum Core {
         try await withCheckedThrowingContinuation { c in
             queue.async {
                 var e: NSError?
-                let s = CoreParse(text, &e)
+                let t0 = Date(), s = CoreParse(text, &e)
+                NSLog("IPCORE parse %.3f", Date().timeIntervalSince(t0))
                 if let e { return c.resume(throwing: Trouble(e.localizedDescription)) }
                 let l = (try? JSONDecoder().decode([Found].self, from: Data(s.utf8))) ?? []
                 c.resume(returning: l.map { Node(key: $0.key, name: $0.name, type: $0.type, server: $0.server, raw: $0.raw) })
