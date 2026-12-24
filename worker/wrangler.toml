@@ -13,5 +13,14 @@ routes = [
 binding = "INBOX"
 id = "572aa70945ce4f7c81a907431e5c00b7"
 
+# 文稿中转站的存储（relay.js），部署时自动建好
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayStore"
+
+[[migrations]]
+tag = "relay-v1"
+new_sqlite_classes = ["RelayStore"]
+
 [observability]
 enabled = true

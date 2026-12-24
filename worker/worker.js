@@ -14,11 +14,19 @@
 //   POST /inbox/:id/done  确认或忽略后删除
 //   POST /context         App 上传当前课表（课程名、节次时间），让识别更准
 
+//
+// /relay/… 是另一个功能（文稿中转站），见 relay.js
+
+import { relay, RelayStore } from "./relay.js";
+export { RelayStore };
+
 const TZ = "Asia/Shanghai";
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // 文稿中转站用自己的密钥，不走下面课表的口令
+    if (url.pathname === "/relay" || url.pathname.startsWith("/relay/")) return relay(req, env, url);
     const cors = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "Authorization, Content-Type",
