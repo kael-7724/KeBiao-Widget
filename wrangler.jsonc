@@ -1,0 +1,13 @@
+{
+  // ip.kkpcenluv.fun：自用 IP 纯净度查询
+  "name": "ipcheck",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "kv_namespaces": [{ "binding": "KV" }],
+  "triggers": { "crons": ["17 */3 * * *"] },
+  "routes": [{ "pattern": "ip.kkpcenluv.fun", "custom_domain": true }]
+}
