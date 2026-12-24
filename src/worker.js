@@ -1,1 +1,71 @@
-export default { fetch: () => new Response("ok"), scheduled() {} };
+import { parse, isPrivate } from './ip.js';
+import { SOURCES, LISTS, refresh, Say } from './sources.js';
+import { score } from './score.js';
+
+const json = (d, status = 200, h = {}) => Response.json(d, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...h } });
+const enc = new TextEncoder(), DAYS = 180;
+
+/* ---------- 登录：密码是 Cloudflare 里的加密变量 SITE_PASSWORD ---------- */
+async function sign(env, msg) {
+  const k = await crypto.subtle.importKey('raw', enc.encode('ipcheck:' + env.SITE_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Buffer.from(await crypto.subtle.sign('HMAC', k, enc.encode(msg))).toString('hex');
+}
+const same = (a, b) => a.length === b.length && crypto.subtle.timingSafeEqual(enc.encode(a), enc.encode(b));
+async function authed(req, env) {
+  if (!env.SITE_PASSWORD) return false;
+  const [exp, mac] = (/(?:^|;\s*)s=([^;]+)/.exec(req.headers.get('Cookie') || '')?.[1] || '').split('.');
+  return !!mac && +exp > Date.now() && same(mac, await sign(env, exp));
+}
+async function login(req, env, who) {
+  if (!env.SITE_PASSWORD) return json({ error: '还没有设置访问密码' }, 400);
+  if (env.LOGIN_RL && !(await env.LOGIN_RL.limit({ key: who })).success) return json({ error: '试得太频繁，一分钟后再来' }, 429);
+  const { password } = await req.json().catch(() => ({}));
+  if (typeof password !== 'string' || !same(await sign(env, 'pw:' + password), await sign(env, 'pw:' + env.SITE_PASSWORD))) return json({ error: '密码不对' }, 401);
+  const exp = String(Date.now() + DAYS * 864e5);
+  return json({ ok: true }, 200, { 'Set-Cookie': `s=${exp}.${await sign(env, exp)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict` });
+}
+
+/* ---------- 查询 ---------- */
+async function one(src, addr, env, ctx, full, fresh) {
+  const base = { id: src.id, name: src.name }, key = full && src.key ? env[src.key] : '';
+  if (addr.v === 6 && src.list) return { ...base, state: 'skip', v6: true, say: '只有 IPv4 数据' };
+  if (src.key && !key && !src.keyless) return env[src.key] ? { ...base, state: 'locked', say: '登录后可用' } : { ...base, state: 'nokey', say: '还没填 key' };
+  const ck = src.ttl && new Request(`https://ipcheck.internal/v1/${src.id}/${key ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
+  if (ck && !fresh) { const hit = await caches.default.match(ck); if (hit) return { ...await hit.json(), cached: true }; }
+  try {
+    const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env }) };
+    if (ck) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
+    return r;
+  } catch (e) {
+    // 不外传原始报错：里面可能有带 key 的网址
+    if (!(e instanceof Say) && e.name !== 'TimeoutError') console.error(src.id, e.name);
+    return { ...base, state: 'error', say: e instanceof Say ? e.message : e.name === 'TimeoutError' ? '对方超时没回应' : '连接失败' };
+  }
+}
+function profile(rs) {
+  const i = Object.fromEntries(rs.filter(r => r.info).map(r => [r.id, r.info])), pick = (k, ...ids) => ids.map(x => i[x]?.[k]).find(Boolean) || '';
+  const all = ['rpki', 'ipregistry', 'proxycheck', 'ip2proxy', 'ipqs', 'ipdata', 'spur', 'abuseipdb'];
+  const zh = i.ip2region?.zh || [], place = zh.length > 1 || /^(台湾|香港|澳门)$/.test(zh[0]) ? zh : (pick('place', 'ipregistry', 'proxycheck', 'ip2proxy', 'ipqs', 'ipdata') || zh);
+  return { place: [...new Set([...place].filter(Boolean))].join(' '), org: pick('org', 'proxycheck', ...all), asn: pick('asn', ...all), host: pick('host', ...all), prefix: i.rpki?.prefix || '' };
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const u = new URL(req.url), who = req.headers.get('CF-Connecting-IP') || '127.0.0.1';
+    if (u.pathname === '/api/login' && req.method === 'POST') return login(req, env, who);
+    if (u.pathname === '/api/logout' && req.method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': 's=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict' });
+    const full = await authed(req, env);
+    if (u.pathname === '/api/me') return json({ ip: parse(who)?.ip || '', login: full, password: !!env.SITE_PASSWORD });
+    if (u.pathname !== '/api/check' || req.method !== 'GET') return json({ error: '没有这个地址' }, 404);
+    const addr = parse(u.searchParams.get('ip'));
+    if (!addr) return json({ error: '这不是有效的 IP 地址' }, 400);
+    if (isPrivate(addr)) return json({ error: '这是内网或保留地址，没有纯净度可查' }, 400);
+    if (!full && env.CHECK_RL && !(await env.CHECK_RL.limit({ key: who })).success) return json({ error: '查得太频繁，一分钟后再来' }, 429);
+    const rs = await Promise.all(SOURCES.map(s => one(s, addr, env, ctx, full, full && u.searchParams.has('fresh'))));
+    return json({ ip: addr.ip, at: Date.now(), login: full, ...score(rs), profile: profile(rs), sources: rs.map(({ info, ...r }) => r) });
+  },
+  async scheduled(_, env) {
+    const r = await Promise.allSettled(Object.keys(LISTS).map(id => refresh(env, id)));
+    r.forEach((x, i) => x.status === 'rejected' && console.error('list', Object.keys(LISTS)[i], x.reason?.message));
+  },
+};

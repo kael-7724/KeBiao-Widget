@@ -1,0 +1,95 @@
+const $ = s => document.querySelector(s);
+const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (t, a, x) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; return e; };
+// 去哪里拿 key，填到哪个变量
+const KEYS = {
+  abuseipdb: ['ABUSEIPDB_KEY', 'https://www.abuseipdb.com/register'], ipqs: ['IPQS_KEY', 'https://www.ipqualityscore.com/create-account'],
+  ipregistry: ['IPREGISTRY_KEY', 'https://dashboard.ipregistry.co/signup'], urlhaus: ['ABUSECH_KEY', 'https://auth.abuse.ch/'],
+  ipdata: ['IPDATA_KEY', 'https://ipdata.co/sign-up.html'], spur: ['SPUR_TOKEN', 'https://spur.us/pricing'],
+};
+let me = {}, last = null, busy = 0;
+
+const store = { get: () => { try { return JSON.parse(localStorage.recent) || []; } catch { return []; } }, set: v => { try { localStorage.recent = JSON.stringify(v); } catch {} } };
+function recent(add) {
+  let l = store.get(); if (!Array.isArray(l)) l = [];
+  if (add) store.set(l = [add, ...l.filter(x => x !== add)].slice(0, 5));
+  $('#recent').replaceChildren(...l.filter(x => x !== me.ip).map(ip => { const b = el('button', ip, 'plain'); b.type = 'button'; b.onclick = () => go(ip); return b; }));
+}
+
+/* 分数线：从 100 出发，每一项掉多少就往下走多少 */
+function trace(d, state) {
+  const f = $('#trace'), s = f.querySelector('svg'), W = f.clientWidth, H = f.clientHeight, big = $('#big');
+  const small = W < 560, right = small ? 112 : Math.min(270, W * .27), top = 26, bottom = H - 54, x1 = W - right - 18;
+  const y = v => top + (100 - v) / 100 * (bottom - top);
+  const steps = d ? [...d.steps.map(t => ({ name: small ? { anon: '匿名', abuse: '滥用', lists: '名单', net: '类型', route: '路由' }[t.id] : t.name, cut: t.cut }))] : [];
+  if (d?.cap && d.score != null) steps.push({ name: '封顶', to: d.score });
+  s.replaceChildren(...[100, 75, 50, 25, 0].map(v => svg('line', { class: 'g', x1: 0, x2: x1, y1: y(v), y2: y(v) })));
+  const w = x1 / Math.max(1, steps.length); let v = 100, p = `M4 ${y(100)}`;
+  steps.forEach((t, i) => {
+    const x = Math.max(4, i * w + w * .18), n = Math.max(0, t.to ?? v - t.cut), drop = Math.round((v - n) * 10) / 10;
+    p += `H${x}`; if (drop > 0) p += `V${y(n)}`;
+    s.append(svg('text', { x: x - 2, y: H - 26 }, t.name), svg('text', { x: x - 2, y: H - 6, class: drop ? 'n' : '' }, drop ? `−${drop}` : '0'));
+    v = n;
+  });
+  const line = svg('path', { class: 'l', d: p + `H${x1}` }); s.append(line);
+  const len = line.getTotalLength(); line.style.setProperty('--len', len); line.style.strokeDasharray = len;
+  f.className = state; big.style.width = right + 'px';
+  if (!d) return;
+  big.children[0].textContent = d.score ?? '?'; big.children[1].textContent = d.grade;
+  const h = big.offsetHeight / 2; big.style.top = Math.max(h, Math.min(H - h, d.score == null ? H / 2 : y(d.score) + 14)) + 'px';
+}
+
+function show(d) {
+  last = d; $('#result').hidden = false; trace(d, 'go');
+  const why = d.score == null ? '能用的来源太少，这次不打分。过一会儿再查，或者先接上更多来源。'
+    : d.cap ? `按扣分算是 ${d.raw} 分，但因为「${d.cap.why}」，最高只能给 ${d.cap.n} 分。`
+    : d.score >= 90 ? '几乎没有扣分，各家都觉得它没问题。' : '';
+  $('#verdict').textContent = `${why}可信度${d.confidence}，${d.total} 个来源里有 ${d.used} 个给了结果。`;
+  $('#steps').replaceChildren(...d.steps.map(s => { const r = el('div', null, s.cut ? '' : 'zero'); r.append(el('dt', s.name), el('dd', s.why), el('dd', s.cut ? `−${s.cut}` : '0')); return r; }));
+  const p = d.profile;
+  $('#profile').replaceChildren(...[['位置', p.place], ['运营商', p.org], ['自治系统', [p.asn, p.prefix].filter(Boolean).join('，')], ['主机名', p.host]].filter(x => x[1]).map(([k, v]) => { const r = el('div'); r.append(el('dt', k), el('dd', v)); return r; }));
+  const off = d.sources.filter(s => s.state === 'nokey' || s.state === 'locked');
+  $('#sources').replaceChildren(...d.sources.filter(s => !off.includes(s)).map(s => { const r = el('li', null, s.state === 'ok' ? '' : 'dim'); r.append(el('b', s.name), el('span', s.say)); return r; }));
+  const o = $('#off'); o.replaceChildren();
+  const nokey = off.filter(s => s.state === 'nokey'), locked = off.filter(s => s.state === 'locked');
+  if (nokey.length) { const q = el('p', '还没接上：'); nokey.forEach((s, i) => { const a = el('a', s.name); a.href = KEYS[s.id][1]; a.title = `拿到 key 后填到 ${KEYS[s.id][0]}`; a.target = '_blank'; a.rel = 'noreferrer'; q.append(i ? '、' : '', a, `（${KEYS[s.id][0]}）`); }); const c = el('a', 'Worker 设置'); c.href = 'https://dash.cloudflare.com/?to=/:account/workers/services/view/ipcheck/production/settings'; c.target = '_blank'; c.rel = 'noreferrer'; q.append('。点名字去注册，拿到 key 后在 ', c, ' 里加成同名的加密变量。'); o.append(q); }
+  if (locked.length) o.append(el('p', `${locked.map(s => s.name).join('、')} ${me.password ? '要登录后才会查' : '已填 key，但还没设访问密码（SITE_PASSWORD），所以没有启用'}。`));
+  $('#again').hidden = !d.login;
+}
+
+async function go(ip, fresh) {
+  ip = ip.trim(); if (!ip) return $('#ip').focus();
+  const id = ++busy; $('#ip').value = ip; $('#msg').textContent = '正在问 16 个来源';
+  $('#result').hidden = false; trace(null, 'wait');
+  for (const s of ['#steps', '#profile', '#sources', '#off', '#verdict']) $(s).replaceChildren();
+  document.querySelector('.bar').hidden = true;
+  try {
+    const r = await fetch(`/api/check?ip=${encodeURIComponent(ip)}${fresh ? '&fresh' : ''}`), d = await r.json();
+    if (id !== busy) return;
+    if (!r.ok) throw d.error;
+    $('#msg').textContent = ''; document.querySelector('.bar').hidden = false; $('#ip').value = d.ip;
+    history.replaceState(null, '', '#' + d.ip); document.title = `${d.ip} ${d.score ?? ''} ${d.grade}`; recent(d.ip); show(d);
+  } catch (e) { if (id !== busy) return; last = null; $('#result').hidden = true; $('#msg').textContent = typeof e === 'string' ? e : '没连上服务器，检查网络后再查一次'; }
+}
+
+async function who() {
+  me = await fetch('/api/me').then(r => r.json()).catch(() => ({}));
+  const m = $('#mine'); m.hidden = !me.ip; m.textContent = `查我现在的 IP：${me.ip}`;
+  const a = $('#auth'); a.hidden = !me.password; a.textContent = me.login ? '退出登录' : '登录'; recent();
+}
+$('#form').onsubmit = e => { e.preventDefault(); go($('#ip').value); };
+$('#mine').onclick = () => go(me.ip);
+$('#again').onclick = () => last && go(last.ip, true);
+$('#auth').onclick = async () => { if (!me.login) return $('#dlg').showModal(); await fetch('/api/logout', { method: 'POST' }); location.reload(); };
+$('#cancel').onclick = () => $('#dlg').close();
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  const r = await fetch('/api/login', { method: 'POST', body: JSON.stringify({ password: $('#pw').value }) }).catch(() => null);
+  if (!r?.ok) return void ($('#dlgmsg').textContent = r ? (await r.json().catch(() => ({}))).error || '登录失败' : '没连上服务器');
+  $('#dlg').close(); $('#pw').value = ''; await who(); if (last) go(last.ip);
+};
+let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => last && trace(last, ''), 120); });
+addEventListener('hashchange', () => go(decodeURIComponent(location.hash.slice(1))));
+await who();
+if (location.hash.length > 1) go(decodeURIComponent(location.hash.slice(1))); else $('#ip').focus();
