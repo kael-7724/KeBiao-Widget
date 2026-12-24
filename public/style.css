@@ -58,14 +58,16 @@ header{min-height:44px}
 .bar{margin-top:48px}
 #sources{columns:2 400px;column-gap:48px;margin-top:8px}
 #sources section{break-inside:avoid;padding:18px 0 14px}
-#sources ul{list-style:none}
+#sources ul,#off ul{list-style:none}
+#off ul{columns:2 400px;column-gap:48px;margin-top:8px}
 h3{margin:0 0 4px;font-size:17px;font-weight:400;color:var(--soft)}
-#sources li{display:grid;grid-template-columns:9.2em 1fr;gap:16px;padding:9px 0;border-bottom:1px solid var(--hair);break-inside:avoid}
+#sources li,#off li{display:grid;grid-template-columns:9.2em 1fr;gap:16px;padding:9px 0;border-bottom:1px solid var(--hair);break-inside:avoid}
 #sources b{font-weight:900}
 #sources span{overflow-wrap:anywhere}
 #sources .dim span{color:var(--soft)}
-#off{margin-top:28px;color:var(--soft)}
-#off a{color:var(--text)}
+#off{margin-top:36px}
+#off p,#off span{color:var(--soft)}
+#off p a{color:var(--text)}
 
 details{margin-top:56px;border-top:4px solid var(--text)}
 summary{font-size:22px;font-weight:900;padding:14px 0;cursor:pointer}
@@ -87,6 +89,6 @@ dialog::backdrop{background:#0d1020b0}
   #steps>div{grid-template-columns:1fr auto;gap:0 16px}
   #steps dd:nth-of-type(1){grid-row:2;grid-column:1/-1;color:var(--soft)}
   #trace text{font-size:12px}
-  #sources li{grid-template-columns:8.4em 1fr;gap:12px}
+  #sources li,#off li{grid-template-columns:8.4em 1fr;gap:12px}
   .rules table{font-size:15px}
 }

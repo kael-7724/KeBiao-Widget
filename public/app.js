@@ -69,7 +69,13 @@ function show(d) {
   }));
   const o = $('#off'); o.replaceChildren();
   const nokey = off.filter(s => s.state === 'nokey'), locked = off.filter(s => s.state === 'locked');
-  if (nokey.length) { const q = el('p', '还没接上：'); nokey.forEach((s, i) => { const a = el('a', s.name); a.href = KEYS[s.id][1]; a.title = `拿到 key 后填到 ${KEYS[s.id][0]}`; a.target = '_blank'; a.rel = 'noreferrer'; q.append(i ? '、' : '', a, `（${KEYS[s.id][0]}）`); }); const c = el('a', 'Worker 设置'); c.href = 'https://dash.cloudflare.com/?to=/:account/workers/services/view/ipcheck/production/settings'; c.target = '_blank'; c.rel = 'noreferrer'; q.append('。点名字去注册，拿到 key 后在 ', c, ' 里加成同名的加密变量。'); o.append(q); }
+  if (nokey.length) {
+    const c = el('a', 'Worker 设置'), q = el('p', '点名字去注册，拿到 key 后到 '), u = el('ul');
+    c.href = 'https://dash.cloudflare.com/?to=/:account/workers/services/view/ipcheck/production/settings'; c.target = '_blank'; c.rel = 'noreferrer';
+    q.append(c, ' 新建右边这个名字的变量，类型选 Secret。');
+    u.append(...nokey.map(s => { const r = el('li'), a = el('a', s.name), n = el('b'); a.href = KEYS[s.id][1]; a.target = '_blank'; a.rel = 'noreferrer'; n.append(a); r.append(n, el('span', KEYS[s.id][0])); return r; }));
+    o.append(el('h2', '还没接上'), q, u);
+  }
   if (locked.length) o.append(el('p', `${locked.map(s => s.name).join('、')} ${me.password ? '要登录后才会查' : '已填 key，但还没设访问密码（SITE_PASSWORD），所以没有启用'}。`));
   $('#again').hidden = !d.login;
 }
