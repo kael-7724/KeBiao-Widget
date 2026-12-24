@@ -55,6 +55,7 @@ function find(b, ip, ends = '\r\n\t ') {
 }
 
 /* ---------- 32 个来源 ----------
+   scarce：次数少的来源，同一个 IP 的结果长期保存，IP 没变就不再查；其他来源 10 分钟内重复查才用缓存
    group：risk 代理与信誉，list 黑名单，geo 归属地，route 路由与注册
    run 返回：say 说明；anon 匿名程度 0–1 与 kind；abuse 滥用程度 0–1；list 名单权重 0–1；net 类型；cc 国家；info 基本资料 */
 const KIND = { tor: 1, proxy: 1, any: .9, vpn: .8, relay: .5 };
@@ -107,7 +108,7 @@ export const SOURCES = [
     const k = p ? (p.is_tor ? 'tor' : p.is_public_proxy || p.is_web_proxy || p.is_residential_proxy ? 'proxy' : p.is_vpn ? 'vpn' : p.is_consumer_privacy_network ? 'relay' : j.is_proxy && !dc ? 'any' : '') : j.is_proxy ? 'any' : '';
     return { say: k ? { tor: 'Tor', proxy: '认定是代理', any: '认定是代理或 VPN', vpn: 'VPN', relay: '隐私中继' }[k] : '不是代理', ...anon(k), net: dc ? 'hosting' : undefined };
   } },
-  { id: 'ipqs', group: 'risk', name: 'IPQualityScore', key: 'IPQS_KEY', ttl: 24, async run({ ip, key }) {
+  { id: 'ipqs', scarce: true, group: 'risk', name: 'IPQualityScore', key: 'IPQS_KEY', ttl: 24, async run({ ip, key }) {
     const j = await get(`https://www.ipqualityscore.com/api/json/ip/${encodeURIComponent(key)}/${ip}?strictness=0&allow_public_access_points=true`, { keyed: true });
     if (!j.success) throw new Say(/key/i.test(j.message) ? 'key 无效' : /exceed|quota|limit|credit/i.test(j.message) ? '查询额度用完了' : '没有返回结果');
     const k = j.tor ? 'tor' : j.vpn ? 'vpn' : j.proxy ? 'proxy' : '';
@@ -124,7 +125,7 @@ export const SOURCES = [
       net: { DATACENTER: 'hosting', MOBILE: 'mobile', RESIDENTIAL: 'residential', BUSINESS: 'business' }[j.infrastructure], cc: j.location?.country,
       info: { asn: j.as?.number && 'AS' + j.as.number, org: j.as?.organization } };
   } },
-  { id: 'ipregistry', group: 'risk', name: 'ipregistry', key: 'IPREGISTRY_KEY', ttl: 24, async run({ ip, key }) {
+  { id: 'ipregistry', scarce: true, group: 'risk', name: 'ipregistry', key: 'IPREGISTRY_KEY', ttl: 24, async run({ ip, key }) {
     const j = await get(`https://api.ipregistry.co/${ip}`, { keyed: true, headers: { Authorization: 'ApiKey ' + key } });
     const s = j.security; if (!s) throw new Say('没有返回安全信息');
     const k = s.is_tor || s.is_tor_exit ? 'tor' : s.is_proxy ? 'proxy' : s.is_vpn ? 'vpn' : s.is_relay ? 'relay' : '';
@@ -251,7 +252,7 @@ export const SOURCES = [
     return { say: yes(j, { is_tor: 'Tor', is_proxy: '代理', is_vpn: 'VPN', is_datacenter: '机房', is_abuser: '有滥用记录' }) || '没有发现异常',
       ...anon(j.is_tor ? 'tor' : j.is_proxy ? 'proxy' : j.is_vpn ? 'vpn' : ''), abuse: j.is_abuser ? .6 : 0, net: j.is_datacenter ? 'hosting' : j.is_mobile ? 'mobile' : NET[j.company?.type], ...base };
   } },
-  { id: 'scamalytics', group: 'risk', name: 'Scamalytics', key: 'SCAMALYTICS_KEY', ttl: 24, async run({ ip, key }) {
+  { id: 'scamalytics', scarce: true, group: 'risk', name: 'Scamalytics', key: 'SCAMALYTICS_KEY', ttl: 24, async run({ ip, key }) {
     const [user, k] = key.split(':'); if (!k) throw new Say('key 要填成「用户名:key」');
     const j = await get(`https://api11.scamalytics.com/v3/${encodeURIComponent(user)}/?key=${encodeURIComponent(k)}&ip=${encodeURIComponent(ip)}`, { keyed: true });
     const d = j.scamalytics || j, n = +(d.scamalytics_score ?? NaN), p = d.scamalytics_proxy || {};

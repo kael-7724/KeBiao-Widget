@@ -23,6 +23,11 @@
   <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.500 9A8 8 0 0 0 5 7.500L3.500 9M3.500 4.500V9H8M4.500 15A8 8 0 0 0 19 16.500l1.500-1.500M20.500 19.500V15H16"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-bad" viewBox="0 0 24 24"><path d="M12 5.500v8M12 18.300v.2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/></symbol>
+  <symbol id="i-node" viewBox="0 0 24 24"><circle cx="12" cy="5.500" r="2.500"/><circle cx="5.500" cy="18" r="2.500"/><circle cx="18.500" cy="18" r="2.500"/><path d="M12 8v4M12 12c-4 0-6 1-6.500 3.500M12 12c4 0 6 1 6.500 3.500"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3" d="M5.500 12h.01M12 12h.01M18.500 12h.01"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="3"/><path d="M15.500 5.500a2 2 0 0 0-2-2h-7a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
@@ -34,10 +39,15 @@
     <button class="round solid" aria-label="查询"><svg><use href="#i-search"/></svg></button>
   </form>
   <nav>
-    <button class="round glass" id="b-key" aria-label="接入更多来源" title="接入更多来源"><svg><use href="#i-key"/></svg><i hidden></i></button>
-    <button class="round glass" id="b-rule" aria-label="评分标准" title="评分标准"><svg><use href="#i-help"/></svg></button>
-    <button class="round glass" id="b-user" aria-label="登录" title="登录"><svg><use href="#i-user"/></svg></button>
+    <button class="round glass" id="b-list" aria-label="批量查询" title="批量查询"><svg><use href="#i-list"/></svg></button>
+    <button class="round glass" id="b-node" aria-label="我的节点" title="我的节点"><svg><use href="#i-node"/></svg></button>
+    <button class="round glass" id="b-more" aria-label="更多" title="更多" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-more"/></svg><i hidden></i></button>
   </nav>
+  <div id="menu" class="glass" role="menu" hidden>
+    <button role="menuitem" id="b-key"><svg><use href="#i-key"/></svg>接入更多来源</button>
+    <button role="menuitem" id="b-rule"><svg><use href="#i-help"/></svg>评分标准</button>
+    <button role="menuitem" id="b-user"><svg><use href="#i-user"/></svg><span></span></button>
+  </div>
 </header>
 <div id="quick"></div>
 <p id="msg" role="status" aria-live="polite"></p>
@@ -53,6 +63,21 @@
   <p class="credit">归属地数据包含 <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a></p>
 </main>
 
+<main id="list" hidden></main>
+<main id="nodes" hidden></main>
+
+<dialog id="d-list" aria-labelledby="t-list"><form id="many">
+  <h2 id="t-list">批量查询</h2>
+  <textarea id="ips" rows="7" aria-label="IP 列表" placeholder="贴一串 IP，或者一整段带 IP 的文字" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <button class="pill solid" id="many-go">查询</button>
+</form></dialog>
+<dialog id="d-sub" aria-labelledby="t-sub"><form id="addsub">
+  <h2 id="t-sub">导入订阅</h2>
+  <input id="suburl" type="text" inputmode="url" placeholder="订阅链接" aria-label="订阅链接" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+  <input id="subname" placeholder="名字，可以不填" aria-label="名字" autocomplete="off">
+  <button class="pill solid">导入</button>
+  <p id="submsg" role="alert"></p>
+</form></dialog>
 <dialog id="d-login" aria-labelledby="t-login"><form id="login">
   <h2 id="t-login">登录</h2>
   <input id="pw" type="password" autocomplete="current-password" placeholder="访问密码" aria-label="访问密码" required>
