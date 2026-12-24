@@ -1,0 +1,8 @@
+proxies:
+- {name: 🇭🇰 香港 01, type: ss, server: localhost, port: 21001, cipher: aes-128-gcm, password: pw}
+- {name: 🇭🇰 香港 02 专线, type: vmess, server: localhost, port: 21004, uuid: 9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68, alterId: 0, cipher: auto, network: ws, ws-opts: {path: /ws}}
+- {name: 🇯🇵 日本 IIJ, type: trojan, server: localhost, port: 21005, password: pw, skip-cert-verify: true}
+- {name: 🇺🇸 美国 家宽, type: vless, server: localhost, port: 21006, uuid: 9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68, tls: true, servername: test.local, skip-cert-verify: true, client-fingerprint: chrome}
+- {name: 🇸🇬 新加坡 HY2, type: hysteria2, server: localhost, port: 21007, password: pw, skip-cert-verify: true}
+- {name: 🇬🇧 英国 01, type: trojan, server: localhost, port: 21999, password: pw}
+- {name: 剩余流量：90 GB, type: ss, server: localhost, port: 1, cipher: aes-128-gcm, password: pw}

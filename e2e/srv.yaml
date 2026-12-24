@@ -1,0 +1,13 @@
+log-level: warning
+mode: direct
+ipv6: false
+listeners:
+- {name: ss, type: shadowsocks, port: 21001, listen: 127.0.0.1, cipher: aes-128-gcm, password: pw}
+- {name: ss22, type: shadowsocks, port: 21002, listen: 127.0.0.1, cipher: 2022-blake3-aes-128-gcm, password: "AAECAwQFBgcICQoLDA0ODw=="}
+- {name: vmess, type: vmess, port: 21003, listen: 127.0.0.1, users: [{username: u, uuid: 9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68, alterId: 0}]}
+- {name: vmessws, type: vmess, port: 21004, listen: 127.0.0.1, ws-path: /ws, users: [{username: u, uuid: 9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68, alterId: 0}]}
+- {name: trojan, type: trojan, port: 21005, listen: 127.0.0.1, certificate: ./c.pem, private-key: ./k.pem, users: [{username: u, password: pw}]}
+- {name: vless, type: vless, port: 21006, listen: 127.0.0.1, certificate: ./c.pem, private-key: ./k.pem, users: [{username: u, uuid: 9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68}]}
+- {name: hy2, type: hysteria2, port: 21007, listen: 127.0.0.1, certificate: ./c.pem, private-key: ./k.pem, users: {u: pw}}
+- {name: tuic, type: tuic, port: 21008, listen: 127.0.0.1, certificate: ./c.pem, private-key: ./k.pem, users: {9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68: pw}}
+- {name: anytls, type: anytls, port: 21009, listen: 127.0.0.1, certificate: ./c.pem, private-key: ./k.pem, users: {u: pw}}

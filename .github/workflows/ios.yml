@@ -1,0 +1,81 @@
+name: IP App
+on:
+  push:
+    branches: [ipcheck-app]
+
+concurrency: { group: ipcheck-app, cancel-in-progress: true }
+
+jobs:
+  core:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with: { path: IPCore.xcframework, key: "core-${{ hashFiles('core/*.go', 'core/go.*') }}" }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with: { go-version: '1.27.x', cache: false }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Build proxy core
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1); [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
+          cd core && go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile bind -target ios,iossimulator -iosversion 17.0 -trimpath -ldflags "-s -w" -o ../IPCore.xcframework .
+          du -sh ../IPCore.xcframework; find ../IPCore.xcframework -name '*.objc.h' | head -1 | xargs cat
+      - uses: actions/upload-artifact@v4
+        with: { name: core, path: IPCore.xcframework, retention-days: 1, include-hidden-files: true }
+
+  ipa:
+    needs: core
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: core, path: IPCore.xcframework }
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1); [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"; xcodebuild -version
+          xcodebuild -project IPCheck.xcodeproj -scheme IPCheck -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | grep -E "error:|warning:|BUILD|Undefined|ld:" | sort -u
+      - name: Package IPA
+        run: |
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/IPCheck.app Payload/
+          ls -la Payload/IPCheck.app; zip -qry IPCheck.ipa Payload && ls -lh IPCheck.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: IPCheck-ipa, path: IPCheck.ipa }
+
+  # 在模拟器里真的导入订阅、连上几种协议的本地节点、查分，并截图
+  test:
+    needs: core
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: core, path: IPCore.xcframework }
+      - run: brew install xcodegen && xcodegen generate
+      - name: Start local proxy nodes
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash e2e/nodes.sh
+      - name: Test in simulator
+        run: |
+          set -o pipefail
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1); [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)['devices']
+          c=[([int(n) for n in re.findall(r'\d+', k.split('iOS-')[1])][:2], x['name'], x['udid']) for k in d if 'iOS-' in k for x in d[k] if re.fullmatch(r'iPhone \d+( Pro)?', x['name'])]
+          v=max(c); print(v[2]); print(v, file=sys.stderr)")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryLevel 100 --batteryState charged || true
+          xcodebuild -project IPCheck.xcodeproj -scheme IPCheck -configuration Debug -destination "id=$ID" -derivedDataPath build -resultBundlePath t.xcresult test 2>&1 \
+            | grep -E "error:|SEEN|Test Case|TEST (SUCC|FAIL)|BUILD|Undefined|ld:"
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path t.xcresult --output-path tested || true; tail -5 e2e/srv.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: tested, path: tested }
