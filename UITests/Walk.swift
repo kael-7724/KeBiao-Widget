@@ -23,7 +23,7 @@ final class Walk: XCTestCase {
     }
     func test3Nodes() {
         app.launch(); app.tabBars.buttons["节点"].tap(); XCTAssert(app.buttons["导入订阅"].waitForExistence(timeout: 10)); sleep(1); shot("nodes-empty")
-        app.buttons["导入订阅"].tap(); let u = app.textFields["url"]; XCTAssert(u.waitForExistence(timeout: 5)); u.tap(); u.typeText("http://localhost:8099/sub.yaml")
+        app.buttons["导入订阅"].tap(); let u = app.textFields["url"]; XCTAssert(u.waitForExistence(timeout: 5)); u.tap(); u.typeText("http://localtest.me:8099/sub.yaml")
         app.textFields["name"].tap(); app.textFields["name"].typeText("Test"); shot("add"); let t0 = Date(); app.buttons["导入"].tap()
         XCTAssert(app.buttons["停下"].waitForExistence(timeout: 90) || app.buttons["测一遍"].exists); print("SEEN import", Date().timeIntervalSince(t0))
         let ok = has("6 个节点，5 个能连上", 120); print("SEEN scan", Date().timeIntervalSince(t0)); sleep(1); shot("nodes")
@@ -38,6 +38,15 @@ final class Walk: XCTestCase {
     func test4Settings() {
         app.launch(); app.tabBars.buttons["设置"].tap(); XCTAssert(has("接入来源")); sleep(2); shot("settings"); app.swipeUp(); sleep(1); shot("settings2")
         app.buttons["评分标准"].tap(); sleep(1); shot("rules")
+    }
+    /// 连本机上带密码的网站：登录，把前面导入的订阅传上去，测完节点再同步
+    func test6Sync() {
+        app.launchArguments += ["-site", "http://localhost:8790"]; app.launch(); app.tabBars.buttons["设置"].tap()
+        let p = app.secureTextFields.firstMatch; XCTAssert(p.waitForExistence(timeout: 15)); p.tap(); p.typeText("nope\n"); XCTAssert(has("密码不对"))
+        p.tap(); p.typeText("local-test\n"); XCTAssert(has("已登录", 20)); sleep(2); shot("login")
+        app.tabBars.buttons["节点"].tap(); XCTAssert(app.buttons["测一遍"].waitForExistence(timeout: 10)); app.buttons["测一遍"].tap()
+        XCTAssert(app.buttons["停下"].waitForExistence(timeout: 5)); XCTAssert(app.buttons["测一遍"].waitForExistence(timeout: 120)); XCTAssert(has("5 个能连上")); shot("synced")
+        app.terminate(); app.launch(); app.tabBars.buttons["设置"].tap(); XCTAssert(has("已登录", 20))
     }
     func test5Dark() {
         app.launchArguments += ["-dark", "1"]; app.launch(); let f = app.textFields["ip"]; XCTAssert(f.waitForExistence(timeout: 15)); sleep(2); shot("dark-home")

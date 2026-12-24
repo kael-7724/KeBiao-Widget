@@ -60,6 +60,13 @@ jobs:
       - name: Start local proxy nodes
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash e2e/nodes.sh
+      - uses: actions/checkout@v4
+        with: { ref: ipcheck, path: site }
+      - name: Start a local copy of the site with a password
+        run: |
+          cd site && sed -i '' 's/; Secure;/;/g' src/worker.js && echo SITE_PASSWORD=local-test > .dev.vars
+          nohup npx --yes wrangler@latest dev --port 8790 > ../wrangler.log 2>&1 &
+          for i in $(seq 40); do sleep 3; curl -sf http://localhost:8790/api/me && break; done; curl -sf http://localtest.me:8099/sub.yaml | head -1
       - name: Test in simulator
         run: |
           set -o pipefail
@@ -72,7 +79,17 @@ jobs:
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryLevel 100 --batteryState charged || true
           xcodebuild -project IPCheck.xcodeproj -scheme IPCheck -configuration Debug -destination "id=$ID" -derivedDataPath build -resultBundlePath t.xcresult test 2>&1 \
-            | grep -E "error:|SEEN|Test Case|TEST (SUCC|FAIL)|BUILD|Undefined|ld:"
+            | grep -E "error:|SEEN|SYNC|Test Case|TEST (SUCC|FAIL)|BUILD|Undefined|ld:"
+      - name: Check what reached the site
+        run: |
+          curl -s -c jar -XPOST http://localhost:8790/api/login -d '{"password":"local-test"}'; curl -s -b jar http://localhost:8790/api/subs > subs.json
+          python3 - <<'P'
+          import json,subprocess
+          s=json.load(open('subs.json'))['subs']; print('SYNC subs',[(x['name'],x['url']) for x in s]); assert len(s)==1
+          t=subprocess.check_output(['curl','-s','-b','jar','http://localhost:8790/api/nodes?id='+s[0]['id']]).decode(); d=json.loads(t)
+          print('SYNC nodes',len(d['nodes']),d.get('tested'),d.get('info'),json.dumps(d['nodes'][0],ensure_ascii=False)); assert len(d['nodes'])==6 and sum(bool(n.get('exit')) for n in d['nodes'])==5
+          assert not any(w in t for w in ['9d0cb9d0','password','aes-128','"raw"','"why"']); print('SYNC 没有带上节点的账号密码')
+          P
       - name: Export screenshots
         if: always()
         run: xcrun simctl spawn booted log show --last 20m --style compact --predicate 'eventMessage CONTAINS "IPCORE"' | grep IPCORE | tail -5; xcrun xcresulttool export attachments --path t.xcresult --output-path tested || true; tail -5 e2e/srv.log || true
