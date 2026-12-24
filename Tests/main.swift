@@ -1,0 +1,123 @@
+import Foundation
+
+// 逻辑测试（在 macOS 上运行）：课程、老师、教室都是虚构的
+var failed = 0
+func check(_ ok: Bool, _ name: String) { print((ok ? "✓ " : "✗ ") + name); if !ok { failed += 1 } }
+func day(_ s: String) -> Date { Adjustment.date(s)! }
+func at(_ s: String, _ h: Int, _ m: Int = 0) -> Date { day(s).addingTimeInterval(Double(h * 60 + m) * 60) }
+
+let P = DefaultSchedule.periods
+func course(_ n: String, _ wd: Int, _ a: Int, _ b: Int, _ w: [Int] = [], source: String? = nil) -> Course {
+    Course(name: n, teacher: "某老师", location: "主校区 A101", weekday: wd, startPeriod: a, endPeriod: b, weeks: w, colorHex: "3F9187", source: source)
+}
+// 第 1 周周一 = 2026-08-31，一周从周日开始
+var t = Timetable(terms: [
+    Term(id: "2026-3", name: "上", start: day("2026-08-31"), totalWeeks: 20, sundayFirst: true, courses: [
+        course("甲课", 3, 3, 4, Array(12...18)), course("乙课", 5, 1, 2), course("周日课", 7, 1, 2, [17]),
+    ]),
+    Term(id: "2026-12", name: "下", start: day("2027-03-01"), totalWeeks: 20, sundayFirst: true, courses: [course("丙课", 1, 5, 6, [1, 2])]),
+], periods: P)
+
+// --- 学期与周次
+check(t.weekNumber(for: day("2026-12-24")) == 17, "12 月 24 日是第 17 周")
+check(t.weekNumber(for: day("2026-12-20")) == 17, "周日算下一周的第一天（12 月 20 日是第 17 周）")
+check(t.courses(on: day("2026-12-20")).map(\.name) == ["周日课"], "周日的课按学校的周次")
+check(t.courses(on: day("2026-12-23")).map(\.name) == ["甲课"], "第 17 周周三有甲课")
+check(t.courses(on: day("2027-01-22")).isEmpty && t.weekNumber(for: day("2027-01-22")) == nil, "学期结束后没有课")
+check(t.courses(on: day("2027-03-01")).map(\.name) == ["丙课"], "3 月 1 日自动换成下学期的课")
+check(t.term(on: day("2027-02-01")) == nil && t.activeTermIndex(on: day("2027-02-01")) == 1, "寒假里默认编辑下学期")
+
+// --- 旧版本数据能读
+let old = """
+{"semesterStart":"2026-09-06T16:00:00Z","totalWeeks":18,"periods":[{"index":1,"start":"08:30","end":"09:15"}],
+"courses":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"旧课","teacher":"","location":"","weekday":1,"startPeriod":1,"endPeriod":1,"weeks":[],"colorHex":"3F9187"}],
+"exams":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FE","name":"旧考试","start":"2027-01-05T06:00:00Z","end":"2027-01-05T08:00:00Z","location":"A","teacher":"","kind":"期末考试"}]}
+"""
+let m = TimetableStore.importJSON(old)
+check(m?.terms.count == 1 && m?.terms[0].courses.first?.name == "旧课" && m?.terms[0].totalWeeks == 18 && m?.exams?.count == 1, "旧版本课表能升级成多学期")
+check(m.flatMap { TimetableStore.importJSON(TimetableStore.exportJSON($0)) }?.terms.first?.courses.count == 1, "新格式存取一致")
+
+// --- 考试日、安排日
+t.exams = [Exam(name: "期末", start: at("2027-01-05", 14), end: at("2027-01-05", 16), location: "主校区 B1", seat: "12")]
+t.events = [Exam(name: "午间会", start: at("2026-12-23", 12, 30), end: at("2026-12-23", 13, 10), location: "图书馆"),
+            Exam(name: "夜间讲座", start: at("2026-12-22", 21), end: at("2026-12-22", 22), location: "礼堂")]
+check(t.dayItems(on: day("2027-01-05"), agenda: false).map(\.kind) == [.exam], "没有课的考试日，今日列表里有考试")
+check(t.dayItems(on: day("2027-01-05"), courses: false).count == 1, "月历小组件能看到考试")
+
+// --- 课表纵向位置：午休、晚上的安排有位置
+let wk = (0..<7).map { Calendar.current.date(byAdding: .day, value: $0, to: day("2026-12-21"))! }
+let rows = GridRows(timetable: t, days: wk, range: 1...11)
+let a = rows.position(12 * 60 + 30), b = rows.position(13 * 60 + 10)
+check(b - a > 0.2 && a >= rows.top(of: 4) + 1 && b <= rows.top(of: 5), "12:30–13:10 画在第 4 节和第 5 节之间")
+check(rows.position(22 * 60) - rows.position(21 * 60) > 0.2 && rows.position(22 * 60) <= rows.total + 0.001, "21:00–22:00 画在最后一节之后")
+check(abs(rows.top(of: 5) - (4 + GridRows.gapRow)) < 0.001, "只在需要的地方多出一行")
+let plain = GridRows(timetable: t, days: [day("2027-01-05")], range: 1...11)
+check(plain.extra == 0 && abs(plain.position(8 * 60 + 30)) < 0.001 && abs(plain.position(20 * 60 + 45) - 11) < 0.001, "普通的周不变样")
+let noon = GridRows(timetable: t, days: wk, range: 1...4), aft = GridRows(timetable: t, days: wk, range: 5...8)
+check(noon.extra > 0 && aft.extra == 0 && aft.position(12 * 60 + 30) == aft.position(13 * 60 + 10), "午间安排只出现在上午那块小组件")
+
+// --- 临时调课
+let now = at("2026-12-22", 9)
+func run(_ x: Timetable, _ ops: [AdjustOp]) -> Timetable { AdjustCode.apply(AdjustPayload(v: 1, note: nil, ops: ops), to: x, now: now) }
+var x = run(t, [AdjustOp(op: "move", date: "2026-12-23", name: "甲课", start: 3, toDate: "2026-12-24", toStart: 5, toEnd: 6)])
+check(x.courses(on: day("2026-12-23")).isEmpty && x.courses(on: day("2026-12-24")).count == 1, "调课：原来的停、新的加")
+x = run(x, [AdjustOp(op: "room", date: "2026-12-24", name: "甲课", location: "主校区 C9")])
+check(x.courses(on: day("2026-12-24")).count == 1 && x.courses(on: day("2026-12-24"))[0].location == "主校区 C9", "调过的课再换教室不会重复")
+x = run(x, [AdjustOp(op: "cancel", date: "2026-12-24", name: "甲课")])
+check(x.courses(on: day("2026-12-24")).isEmpty, "调过的课可以再停掉")
+let ps = AdjustCode.problems(AdjustPayload(v: 1, note: nil, ops: [
+    AdjustOp(op: "cancel", date: "2026-12-23", name: "甲课"), AdjustOp(op: "cancel", date: "2026-12-24", name: "甲课"),
+    AdjustOp(op: "move", date: "2026-12-23", name: "没有的课", toStart: 1), AdjustOp(op: "cancel", date: "坏日期", name: "甲课")]), in: t)
+check(ps[0] == nil && ps[1] != nil && ps[2] != nil && ps[3] != nil, "对不上的课会提示")
+check(AdjustCode.resolve(AdjustPayload(v: 1, note: nil, ops: [AdjustOp(op: "cancel", date: "2026-12-23", name: "甲")]), in: t).ops[0].name == "甲课", "课名写短了能对上")
+x = run(t, [AdjustOp(op: "add", date: "2026-12-23", name: "甲课", start: 7, end: 8), AdjustOp(op: "cancel", date: "2026-12-23", name: "甲课")])
+check(x.courses(on: day("2026-12-23")).map(\.startPeriod) == [7], "同一批里先加后停，不会把新加的也停掉")
+
+// --- 放假、调休
+x = run(t, [AdjustOp(op: "holiday", date: "2026-12-23", name: "放假"), AdjustOp(op: "swap", date: "2026-12-26", toDate: "2026-12-23")])
+check(x.courses(on: day("2026-12-23")).isEmpty && x.courses(on: day("2026-12-26")).map(\.name) == ["甲课"], "放假不上课，调休上那天的课")
+Holidays.fill(&x)
+check(x.rule(on: day("2027-01-01"))?.name == "元旦" && x.dayRules!.count == 2 + 3 + 9 + 3 + 5 + 1 + 1 + 7, "2027 法定节假日共 29 天")
+
+// --- 同步合并
+func json(_ extra: String = "") -> String { """
+{"ok":true,"errors":[],"terms":[
+ {"xnm":"2026","xqm":"3","sundayFirst":true,"week1Monday":"2026-08-31","kbList":[
+  {"kcmc":"甲课","xm":"某老师","cdmc":"A101","xqmc":"主校区","xqj":"3","jcs":"3-4","zcd":"1-8周,12-18周","xf":"2.5","khfsmc":"考试"},
+  {"kcmc":"旧课","xm":"","cdmc":"B1","xqmc":"主校区","xqj":"1","jcs":"1-2","zcd":"1-7周(单)","xf":"1","khfsmc":"未安排"}],
+  "sjkList":[{"kcmc":"课程设计","jsxm":"某老师","qsjsz":"9-10周","xf":"2"}]},
+ {"xnm":"2026","xqm":"12","sundayFirst":true,"week1Monday":"2027-03-01","kbList":[{"kcmc":"丁课","xqj":"2","jcs":"1-4","zcd":"13-16周"}],"sjkList":[]}],
+ "periods":[{"jcmc":"1","qssj":"08:30","jssj":"09:15"},{"jcmc":"2","qssj":"09:20","jssj":"10:05"}],
+ "exams":[{"sjbh":"甲课(100000001)","kssj":"2027-01-05(14:00-16:00)","ksdd":"B2","ksxq":"主校区","ksmc":"期末考试"}\(extra)],
+ "grades":[{"kcmc":"微积分","xnmmc":"2025-2026","xqmmc":"1","xf":"5.0","cj":"88","jd":"3.8"},{"kcmc":"体育","xnmmc":"2025-2026","xqmmc":"1","xf":"1.0","cj":"良","jd":"3.5"}],
+ "notices":[{"cjsj":"2026-12-04 15:46:20","xxnr":"调课提醒"}],"progress":{"gpa":"3.75","total":"93","passed":"48"}}
+""" }
+let r = SyncResult.parse(json())!
+check(r.terms.count == 2 && r.terms[0].practices.first?.weeks == [9, 10] && r.exams?.first?.name == "甲课", "同步数据能解析（两个学期 + 实践课 + 考试）")
+check(abs((Grade.gpa(r.grades!) ?? 0) - 3.75) < 0.0001, "绩点按学分加权")
+var local = m!
+local.terms[0].courses.append(course("自己加的课", 6, 1, 2, source: "手动"))
+local.exams?.append(Exam(name: "英语四级", start: at("2026-12-26", 9), end: at("2026-12-26", 11), location: ""))
+var (s1, d1) = SyncMerge.merge(r, into: local, now: now)
+check(s1.terms.map(\.id) == ["2026-3", "2026-12"], "旧的单学期并进当前学期，下学期另存")
+check(s1.terms[0].courses.map(\.name).sorted() == ["旧课", "甲课", "自己加的课"].sorted(), "同名旧课被更新，手动加的保留")
+check(d1.weekBefore == 16 && d1.weekAfter == 17, "周次差一周会被纠正并提示")
+check(s1.exams?.map(\.name).contains("英语四级") == true && s1.exams?.contains { $0.name == "甲课" } == true, "重新同步考试不会删掉手动加的")
+let k = s1.terms[0].courses.firstIndex { $0.name == "甲课" }!
+s1.terms[0].courses[k].location = "我改的教室"; s1.terms[0].courses[k].edited = true
+let (s2, d2) = SyncMerge.merge(r, into: s1, now: now)
+check(s2.terms[0].courses.first { $0.name == "甲课" }?.location == "我改的教室" && d2.editedKept.count == 1, "手动改过的课，再同步时保留")
+check(SyncMerge.merge(r, into: s1, keepEdits: false, now: now).0.terms[0].courses.first { $0.name == "甲课" }?.location == "主校区 A101", "也可以选择用教务的覆盖")
+check(d2.added.isEmpty && d2.removed.isEmpty && d2.newGrades.isEmpty && s2.exams?.count == s1.exams?.count, "没有变化时，再同步不会重复")
+check(SyncResult.parse(#"{"ok":false,"errors":["没有登录"]}"#) == nil, "没登录时不会清空数据")
+let partial = SyncResult.parse(#"{"ok":true,"errors":["考试"],"terms":[],"exams":[]}"#)!
+check(SyncMerge.merge(partial, into: s1, now: now).0.exams?.count == s1.exams?.count && SyncMerge.merge(partial, into: s1, now: now).0.terms.count == 2, "某一项没取到时保留原来的")
+
+// --- 导出日历
+let ics = ICS.export(t, from: now)
+check(ics.contains("BEGIN:VCALENDAR") && ics.contains("考试：期末") && ics.contains("DTSTART:20270105T060000Z"), "日历文件里的考试时间正确")
+check(ics.components(separatedBy: "BEGIN:VEVENT").count == ics.components(separatedBy: "END:VEVENT").count, "日历文件结构完整")
+check(ics.components(separatedBy: "\r\n").allSatisfy { $0.utf8.count <= 75 }, "日历文件每行不超长")
+
+print(failed == 0 ? "全部通过" : "失败 \(failed) 项")
+exit(failed == 0 ? 0 : 1)

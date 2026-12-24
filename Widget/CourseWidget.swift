@@ -50,7 +50,7 @@ struct CourseEntry: TimelineEntry {
 
 struct WeekProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> CourseEntry {
-        CourseEntry(date: .now, timetable: DefaultSchedule.timetable, section: .auto)
+        CourseEntry(date: .now, timetable: DefaultSchedule.sample(), section: .auto)
     }
 
     func snapshot(for configuration: SectionIntent, in context: Context) async -> CourseEntry {
@@ -66,14 +66,15 @@ struct WeekProvider: AppIntentTimelineProvider {
     }
 }
 
-/// 现在 + 今天每节课的开始/结束时刻 + 明天零点
+/// 现在 + 今天每节课、考试、安排的开始/结束时刻 + 明天零点
 func refreshDates(_ t: Timetable) -> [Date] {
     let now = Date()
     let cal = Calendar.current
     let today = cal.startOfDay(for: now)
     var dates: [Date] = [now]
-    for p in t.periods {
-        for m in [p.startMinutes, p.endMinutes] {
+    let marks = t.periods.map { ($0.startMinutes, $0.endMinutes) } + t.dayItems(on: now).map { ($0.start, $0.end) }
+    for (a, b) in marks {
+        for m in [a, b] where m > 0 && m < 1440 {
             if let d = cal.date(byAdding: .minute, value: m, to: today), d > now { dates.append(d) }
         }
     }
@@ -83,7 +84,7 @@ func refreshDates(_ t: Timetable) -> [Date] {
 
 struct SimpleProvider: TimelineProvider {
     func placeholder(in context: Context) -> CourseEntry {
-        CourseEntry(date: .now, timetable: DefaultSchedule.timetable, section: .auto)
+        CourseEntry(date: .now, timetable: DefaultSchedule.sample(), section: .auto)
     }
     func getSnapshot(in context: Context, completion: @escaping (CourseEntry) -> Void) {
         completion(CourseEntry(date: .now, timetable: TimetableStore.load(), section: .auto))
@@ -111,6 +112,7 @@ struct WeekWidgetView: View {
             : entry.section.range(for: t, at: entry.date)
         WeekGridView(timetable: t, date: entry.date, periodRange: range, now: entry.date)
             .containerBackground(for: .widget) { CardBackground() }
+            .widgetURL(URL(string: "kebiao://week"))
     }
 }
 
@@ -133,7 +135,7 @@ struct WeekWidget: Widget {
     }
 }
 
-// MARK: - 今日课程（中号 / 小号）
+// MARK: - 今日课程（小号 / 中号 / 锁屏）：课、考试、按时间的安排都算
 
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) var family
@@ -142,45 +144,83 @@ struct TodayWidgetView: View {
     let entry: CourseEntry
 
     private let cal = Calendar.current
+    private var t: Timetable { entry.timetable }
+    private var nowM: Int { entry.date.minutesOfDay }
 
     private func at(_ minutes: Int) -> Date {
         cal.date(byAdding: .minute, value: minutes, to: cal.startOfDay(for: entry.date)) ?? entry.date
     }
+    private var all: [DayItem] { t.dayItems(on: entry.date, agenda: false) }
+    private var remaining: [DayItem] { all.filter { $0.allDay || $0.end > nowM } }
+    private var tomorrowFirst: DayItem? {
+        cal.date(byAdding: .day, value: 1, to: entry.date).flatMap { t.dayItems(on: $0, agenda: false).first }
+    }
 
     var body: some View {
-        let t = entry.timetable
-        let week = t.weekNumber(for: entry.date)
-        let all = t.courses(on: entry.date)
-        let nowM = entry.date.minutesOfDay
-        let remaining = all.filter { (t.period($0.endPeriod)?.endMinutes ?? 0) > nowM }
+        Group {
+            switch family {
+            case .accessoryInline: inline
+            case .accessoryRectangular: rectangular
+            default: card
+            }
+        }
+        .containerBackground(for: .widget) { CardBackground() }
+        .widgetURL(URL(string: "kebiao://today"))
+    }
 
+    // MARK: 锁屏
+
+    private var inline: some View {
+        if let f = remaining.first { return Text("\(f.timeText.prefix(5)) \(f.title) \(f.location)") }
+        if let n = tomorrowFirst { return Text("明天 \(n.timeText.prefix(5)) \(n.title)") }
+        return Text(emptyTitle)
+    }
+
+    private var rectangular: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let f = remaining.first {
+                Text(stateText(f)).font(.system(size: 11, weight: .semibold)).opacity(0.7)
+                Text(f.title).font(.system(size: 15, weight: .bold)).lineLimit(1).widgetAccentable()
+                Text([f.timeText, f.location].filter { !$0.isEmpty }.joined(separator: " "))
+                    .font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            } else {
+                Text(emptyTitle).font(.system(size: 14, weight: .bold))
+                if let n = tomorrowFirst {
+                    Text("明天 \(n.timeText.prefix(5)) \(n.title)").font(.system(size: 12, weight: .medium)).lineLimit(1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    // MARK: 主屏卡片
+
+    private var card: some View {
         VStack(alignment: .center, spacing: 0) {
-            Text(headerText(week: week))
+            Text(headerText)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(th.fg.opacity(0.45))
                 .padding(.bottom, 8)
 
             if let first = remaining.first {
                 if family == .systemSmall {
-                    hero(first, t: t, nowM: nowM)
+                    hero(first)
                 } else {
                     HStack(alignment: .top, spacing: 14) {
-                        hero(first, t: t, nowM: nowM)
-                            .frame(maxWidth: .infinity)
+                        hero(first).frame(maxWidth: .infinity)
                         if remaining.count > 1 {
                             Rectangle().fill(th.fg.opacity(0.12)).frame(width: 0.6)
-                            later(Array(remaining.dropFirst().prefix(3)), t: t)
-                                .frame(width: 120)
+                            later(Array(remaining.dropFirst().prefix(3))).frame(width: 120)
                         }
                     }
                 }
             } else {
                 Spacer(minLength: 0)
-                Text(all.isEmpty ? "今天没课" : "今天的课上完了")
-                    .font(.system(size: 18, weight: .bold))
-                Text(all.isEmpty ? "好好休息" : "共 \(all.count) 节，辛苦了")
+                Text(emptyTitle).font(.system(size: 18, weight: .bold))
+                Text(emptySubtitle)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(th.fg.opacity(0.5))
+                    .lineLimit(2)
                     .padding(.top, 2)
             }
             Spacer(minLength: 0)
@@ -188,26 +228,44 @@ struct TodayWidgetView: View {
         .foregroundStyle(th.fg)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .containerBackground(for: .widget) { CardBackground() }
     }
 
-    /// 主角：正在上 / 下一节
+    private var emptyTitle: String {
+        if !all.isEmpty { return "今天结束了" }
+        if let r = t.rule(on: entry.date), r.follow == nil { return r.name + "放假" }
+        return "今天没课"
+    }
+    private var emptySubtitle: String {
+        if let n = tomorrowFirst { return "明天 \(n.timeText.prefix(5)) \(n.title)" }
+        let agenda = t.agenda(on: entry.date).count
+        return agenda > 0 ? "有 \(agenda) 项日程" : "明天也没有安排"
+    }
+
+    private func stateText(_ it: DayItem) -> String {
+        let ongoing = !it.allDay && it.start <= nowM
+        switch it.kind {
+        case .exam: return (ongoing ? "正在考试" : "今天考试") + (it.tag.isEmpty ? "" : " · " + it.tag)
+        case .course: return (ongoing ? "正在上课" : "下一节") + (it.periods.isEmpty ? "" : " · " + it.periods)
+        default: return ongoing ? "正在进行" : "接下来"
+        }
+    }
+
+    /// 主角：正在进行 / 下一件
     @ViewBuilder
-    private func hero(_ c: Course, t: Timetable, nowM: Int) -> some View {
-        let sM = t.period(c.startPeriod)?.startMinutes ?? 0
-        let eM = t.period(c.endPeriod)?.endMinutes ?? 0
-        let ongoing = sM <= nowM
-        let start = at(sM), end = at(eM)
+    private func hero(_ it: DayItem) -> some View {
+        let ongoing = !it.allDay && it.start <= nowM
+        let start = at(it.start), end = at(it.end)
         VStack(alignment: .center, spacing: 3) {
-            Text(ongoing ? "正在上课" : "下一节 · 第\(c.startPeriod)–\(c.endPeriod)节")
+            Text(stateText(it))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(th.fg.opacity(0.5))
-            Text(c.name)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(it.title)
                 .font(.system(size: family == .systemSmall ? 18 : 20, weight: .bold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .widgetAccentable()
-            Text(c.location.split(separator: " ").last.map(String.init) ?? c.location)
+            Text(it.location)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(th.fg.opacity(0.6))
                 .lineLimit(1)
@@ -222,9 +280,9 @@ struct TodayWidgetView: View {
                 }
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(th.fg.opacity(0.6))
-            } else {
+            } else if !it.allDay {
                 HStack(spacing: 0) {
-                    Text((t.period(c.startPeriod)?.start ?? "") + " 上课 · ")
+                    Text(it.timeText.prefix(5) + " 开始 · ")
                     Text(start, style: .relative)
                     Text("后")
                 }
@@ -236,13 +294,13 @@ struct TodayWidgetView: View {
         }
     }
 
-    private func later(_ list: [Course], t: Timetable) -> some View {
+    private func later(_ list: [DayItem]) -> some View {
         VStack(alignment: .center, spacing: 8) {
             Text("之后").font(.system(size: 10, weight: .semibold)).foregroundStyle(th.fg.opacity(0.45))
-            ForEach(list) { c in
+            ForEach(list) { it in
                 VStack(alignment: .center, spacing: 1) {
-                    Text(c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    Text(t.period(c.startPeriod)?.start ?? "")
+                    Text((it.kind == .exam ? "考试 " : "") + it.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(it.timeText.prefix(5))
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(th.fg.opacity(0.5))
                 }
@@ -250,12 +308,12 @@ struct TodayWidgetView: View {
         }
     }
 
-    private func headerText(week: Int?) -> String {
+    private var headerText: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "M月d日 EEE"
         let s = f.string(from: entry.date)
-        if let week, week > 0 { return s + " · 第\(week)周" }
+        if let week = t.weekNumber(for: entry.date) { return s + " · 第\(week)周" }
         return s
     }
 }
@@ -266,8 +324,8 @@ struct TodayWidget: Widget {
             TodayWidgetView(entry: $0)
         }
         .configurationDisplayName("今日课程")
-        .description("今天接下来要上的课")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("今天接下来的课、考试和安排，也可以放到锁屏")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -283,8 +341,11 @@ struct ExamWidgetView: View {
         let upcoming = entry.timetable.examList.filter { $0.end > entry.date }
         Group {
             if let first = upcoming.first {
-                if family == .systemSmall { small(first, more: upcoming.count - 1) }
+                if family == .accessoryCircular { circle(first) }
+                else if family == .systemSmall { small(first, more: upcoming.count - 1) }
                 else { medium(Array(upcoming.prefix(3))) }
+            } else if family == .accessoryCircular {
+                ZStack { AccessoryWidgetBackground(); Image(systemName: "checkmark").font(.title3.bold()) }
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.seal").font(.title2)
@@ -295,11 +356,24 @@ struct ExamWidgetView: View {
             }
         }
         .containerBackground(for: .widget) { th.dark ? Color.black : Color.white }
+        .widgetURL(URL(string: "kebiao://plan"))
     }
 
     private func days(_ e: Exam) -> Int {
         let cal = Calendar.current
         return cal.dateComponents([.day], from: cal.startOfDay(for: entry.date), to: cal.startOfDay(for: e.start)).day ?? 0
+    }
+
+    private func circle(_ e: Exam) -> some View {
+        let d = days(e)
+        return ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: -1) {
+                Text(e.name).font(.system(size: 9, weight: .semibold)).lineLimit(1).frame(width: 40)
+                Text(d <= 0 ? "今天" : "\(d)").font(.system(size: d <= 0 ? 15 : 21, weight: .bold, design: .rounded)).widgetAccentable()
+                if d > 0 { Text("天").font(.system(size: 8, weight: .medium)) }
+            }
+        }
     }
 
     private func small(_ e: Exam, more: Int) -> some View {
@@ -316,6 +390,9 @@ struct ExamWidgetView: View {
             }
             Text(e.start.formatted(.dateTime.month().day()) + " " + e.timeText)
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(th.fg.opacity(0.6))
+            Text(e.room + (e.seat.map { " · \($0)号" } ?? ""))
+                .font(.system(size: 10, weight: .medium)).lineLimit(1)
                 .foregroundStyle(th.fg.opacity(0.6))
             if more > 0 {
                 Text("之后还有 \(more) 场").font(.system(size: 10)).foregroundStyle(th.fg.opacity(0.45))
@@ -337,7 +414,7 @@ struct ExamWidgetView: View {
                         .widgetAccentable()
                     VStack(alignment: .leading, spacing: 1) {
                         Text(e.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
-                        Text(e.start.formatted(.dateTime.month().day().weekday()) + " " + e.timeText + " @" + e.location)
+                        Text(e.start.formatted(.dateTime.month().day().weekday()) + " " + e.timeText + " @" + e.room + (e.seat.map { " · \($0)号" } ?? ""))
                             .font(.system(size: 10)).foregroundStyle(th.fg.opacity(0.6)).lineLimit(1)
                     }
                 }
@@ -355,8 +432,8 @@ struct ExamWidget: Widget {
             ExamWidgetView(entry: $0)
         }
         .configurationDisplayName("考试倒计时")
-        .description("下一场考试还有几天")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("下一场考试还有几天，也可以放到锁屏")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
     }
 }
 
@@ -371,7 +448,7 @@ struct AgendaEntry: TimelineEntry {
 
 struct AgendaProvider: TimelineProvider {
     func placeholder(in context: Context) -> AgendaEntry {
-        AgendaEntry(date: .now, timetable: DefaultSchedule.timetable, monthOffset: 0, selectedKey: nil)
+        AgendaEntry(date: .now, timetable: DefaultSchedule.sample(), monthOffset: 0, selectedKey: nil)
     }
     func getSnapshot(in context: Context, completion: @escaping (AgendaEntry) -> Void) {
         completion(AgendaEntry(date: .now, timetable: TimetableStore.load(),
@@ -398,9 +475,10 @@ struct AgendaWidget: Widget {
             AgendaWidgetView(timetable: e.timetable, now: e.date,
                              monthOffset: e.monthOffset, selectedKey: e.selectedKey)
                 .containerBackground(for: .widget) { CardBackground() }
+                .widgetURL(URL(string: "kebiao://plan"))
         }
         .configurationDisplayName("月历日程")
-        .description("点某一天，下方显示当天的日程和倒计时")
+        .description("点某一天，下方显示当天的考试、日程和倒计时")
         .supportedFamilies(weekFamilies)
     }
 }

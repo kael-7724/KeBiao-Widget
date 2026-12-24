@@ -68,8 +68,11 @@ struct AgendaWidgetView: View {
         let first = cal.date(from: c)!
         return cal.date(byAdding: .month, value: monthOffset, to: first)!
     }
+    /// 除了平时的课，这天所有的事：考试、按时间的安排、日程
+    private func items(on d: Date) -> [DayItem] { timetable.dayItems(on: d, courses: false) }
+
     private var selectedDay: Date {
-        if let k = selectedKey, let d = Adjustment(kind: .add, date: k, name: "").day { return d }
+        if let k = selectedKey, let d = Adjustment.date(k) { return d }
         return monthOffset == 0 ? now : monthStart
     }
 
@@ -143,7 +146,8 @@ struct AgendaWidgetView: View {
         let isSel = cal.isDate(d, inSameDayAs: selectedDay)
         let isToday = cal.isDate(d, inSameDayAs: now)
         let past = cal.startOfDay(for: d) < cal.startOfDay(for: now)
-        let items = timetable.agenda(on: d)
+        let items = self.items(on: d)
+        let holiday = timetable.rule(on: d).map { $0.follow == nil } ?? false
         let size: CGFloat = compact ? 24 : 30
         return Button(intent: SelectAgendaDayIntent(key: key)) {
             VStack(spacing: 2) {
@@ -159,12 +163,10 @@ struct AgendaWidgetView: View {
                         .foregroundStyle(isSel ? th.inverse : th.fg.opacity(past ? 0.35 : 1))
                 }
                 HStack(spacing: 2) {
-                    ForEach(0..<min(items.count, 3), id: \.self) { i in
-                        Circle()
-                            .fill(items[i].isDeadline ? Color.clear : th.fg.opacity(past ? 0.3 : 0.75))
-                            .overlay(Circle().strokeBorder(th.fg.opacity(items[i].isDeadline ? 0.8 : 0), lineWidth: 0.8))
-                            .frame(width: 4, height: 4)
+                    if items.isEmpty && holiday {
+                        Text("休").font(.system(size: 7, weight: .bold)).foregroundStyle(th.fg.opacity(past ? 0.3 : 0.5)).fixedSize()
                     }
+                    ForEach(items.prefix(3)) { mark($0, past: past) }
                 }
                 .frame(height: 4)
             }
@@ -174,11 +176,27 @@ struct AgendaWidgetView: View {
         .buttonStyle(.plain)
     }
 
+    /// 日期下面的记号：考试 = 短横条，截止 = 空心圈，其他 = 实心点
+    @ViewBuilder
+    private func mark(_ it: DayItem, past: Bool) -> some View {
+        switch it.kind {
+        case .exam:
+            Capsule().fill(th.fg.opacity(past ? 0.3 : 1)).frame(width: 10, height: 3.5)
+        case .deadline:
+            Circle().strokeBorder(th.fg.opacity(past ? 0.35 : 0.85), lineWidth: 0.8).frame(width: 4, height: 4)
+        default:
+            Circle().fill(th.fg.opacity(past ? 0.3 : 0.75)).frame(width: 4, height: 4)
+        }
+    }
+
     // MARK: 所选那天
 
     @ViewBuilder
     private func dayPanel(compact: Bool) -> some View {
-        let items = timetable.agenda(on: selectedDay)
+        let items = self.items(on: selectedDay)
+        let rule = timetable.rule(on: selectedDay)
+        let classes = timetable.courses(on: selectedDay).count
+        let extra = rule.map { $0.follow == nil ? $0.name + "放假" : $0.name } ?? (classes > 0 ? "另有 \(classes) 门课" : "")
         let n = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: selectedDay)).day ?? 0
         let maxItems = compact ? 2 : 4
         VStack(alignment: .leading, spacing: compact ? 6 : 10) {
@@ -196,7 +214,7 @@ struct AgendaWidgetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selectedDay.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
                         .font(.system(size: compact ? 13 : 15, weight: .semibold))
-                    Text(items.isEmpty ? "没有日程" : "\(items.count) 项日程")
+                    Text((items.isEmpty ? "没有日程" : "\(items.count) 项") + (extra.isEmpty ? "" : " · " + extra))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(th.fg.opacity(0.5))
                 }
@@ -213,25 +231,28 @@ struct AgendaWidgetView: View {
         }
     }
 
-    private func row(_ it: AgendaItem, compact: Bool) -> some View {
+    private func row(_ it: DayItem, compact: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let outlined = it.kind == .deadline || it.kind == .exam
+        let label = it.kind == .exam ? "考试" : (it.kind == .deadline ? "截止" : it.tag)
         return HStack(spacing: 10) {
             Text(it.timeText)
                 .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(th.fg.opacity(0.7))
-                .frame(width: 70, alignment: .leading)
+                .frame(width: 74, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             VStack(alignment: .leading, spacing: 1) {
                 Text(it.title).font(.system(size: compact ? 12 : 13, weight: .semibold)).lineLimit(1)
                 if !it.location.isEmpty && !compact {
-                    Text(it.location).font(.system(size: 10.5, weight: .medium))
+                    Text(it.location + (it.kind == .exam && !it.tag.isEmpty ? " · " + it.tag : ""))
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(th.fg.opacity(0.5)).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
-            if it.kind != "活动" {
-                Text(it.kind).font(.system(size: 9, weight: .bold))
+            if !label.isEmpty {
+                Text(label).font(.system(size: 9, weight: .bold))
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .overlay(Capsule().strokeBorder(th.fg.opacity(0.6), lineWidth: 0.8))
             }
@@ -239,7 +260,7 @@ struct AgendaWidgetView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, compact ? 6 : 8)
         .background {
-            if it.isDeadline { shape.strokeBorder(th.fg, lineWidth: 1).widgetAccentable() }
+            if outlined { shape.strokeBorder(th.fg, lineWidth: 1).widgetAccentable() }
             else { shape.fill(th.blockFill) }
         }
     }

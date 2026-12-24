@@ -4,6 +4,7 @@ import WidgetKit
 /// 周课表网格：左侧节次，上方星期，课程色块跨节次。
 /// 设计原则：黑白为主；没有周末课就只显示周一到周五；
 /// 上完的课变暗；正在上的课反色；考试用描边。跟随系统浅色 / 深色。
+/// 午休、清早、深夜有安排时，那一段会自动多出一小行，不会丢掉。
 struct WeekGridView: View {
     let timetable: Timetable
     /// 显示哪一周
@@ -16,6 +17,8 @@ struct WeekGridView: View {
     var showTeacher: Bool = false
     /// 「现在」：判断哪些课上完了、哪节正在上（小组件里传时间线的时刻）
     var now: Date = Date()
+    /// App 里点色块看详情
+    var onTap: ((GridHit) -> Void)? = nil
 
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.colorScheme) private var scheme
@@ -23,11 +26,22 @@ struct WeekGridView: View {
     private let cal = Calendar.current
     private let weekdayChars = ["", "一", "二", "三", "四", "五", "六", "日"]
 
-    private var week: Int? { timetable.weekNumber(for: date) }
+    private var week: Int? { timetable.weekNumber(for: monday) }
 
-    private var monday: Date {
-        let d = cal.startOfDay(for: date)
-        return cal.date(byAdding: .day, value: -(d.isoWeekday - 1), to: d)!
+    private var monday: Date { Self.monday(of: date) }
+
+    static func monday(of date: Date) -> Date {
+        let d = Calendar.current.startOfDay(for: date)
+        return Calendar.current.date(byAdding: .day, value: -(d.isoWeekday - 1), to: d)!
+    }
+
+    private var metrics: GridRows { GridRows(timetable: timetable, days: days, range: periodRange) }
+
+    /// 除了每节一行，还要多出几行（给午休、清早、深夜的安排）；App 用它算高度
+    static func extraRows(timetable: Timetable, date: Date, range: ClosedRange<Int>) -> Double {
+        let m = monday(of: date)
+        let days = (0..<7).map { Calendar.current.date(byAdding: .day, value: $0, to: m)! }
+        return GridRows(timetable: timetable, days: days, range: range).extra
     }
 
     /// 本周周末有没有课或考试；没有就只显示周一到周五
@@ -49,10 +63,11 @@ struct WeekGridView: View {
             let cols = CGFloat(days.count)
             let labelW = max(36, geo.size.width * 0.105)
             let dense = geo.size.height / CGFloat(periodRange.count + 1) < 40
-            let headerH = dense ? max(30, geo.size.height * 0.075) : max(36, geo.size.height * 0.12)
+            let headerH = dense ? max(30, geo.size.height * 0.075) : max(36, min(52, geo.size.height * 0.12))
             let gridW = geo.size.width - labelW - 6
             let colW = gridW / cols
-            let rowH = (geo.size.height - headerH - 4) / CGFloat(max(periodRange.count, 1))
+            let rows = metrics
+            let rowH = (geo.size.height - headerH - 4) / CGFloat(max(rows.total, 1))
             let gap: CGFloat = dense ? 2 : 3
             let radius: CGFloat = rowH < 36 ? 7 : 10
 
@@ -63,12 +78,12 @@ struct WeekGridView: View {
                     periodLabel(p, dense: dense)
                         .padding(.top, gap + 1)
                         .frame(width: labelW, height: rowH, alignment: .top)
-                        .offset(x: 0, y: headerH + CGFloat(p - periodRange.lowerBound) * rowH)
+                        .offset(x: 0, y: headerH + CGFloat(rows.top(of: p)) * rowH)
                 }
 
                 // 课程、按时间的安排、考试放在一起排版：同一时间段重叠的并排显示，不叠在一起
                 ForEach(Array(days.enumerated()), id: \.offset) { col, day in
-                    ForEach(layout(for: day)) { it in
+                    ForEach(layout(for: day, rows: rows)) { it in
                         let laneW = (colW - gap * 2) / CGFloat(it.lanes)
                         let x = labelW + CGFloat(col) * colW + gap + CGFloat(it.lane) * laneW
                         let isCourse: Bool = { if case .course = it.kind { return true }; return false }()
@@ -97,6 +112,7 @@ struct WeekGridView: View {
                             }
                         }
                         .frame(width: w, height: h)
+                        .modifier(TapIf(action: onTap.map { f in { f(it.hit(day)) } }))
                         .offset(x: x, y: y)
                     }
                 }
@@ -115,25 +131,32 @@ struct WeekGridView: View {
         let r1: Double
         var lane = 0
         var lanes = 1
+
+        func hit(_ day: Date) -> GridHit {
+            switch kind {
+            case .course(let c): return GridHit(day: day, course: c)
+            case .event(let e): return GridHit(day: day, event: e)
+            case .exam(let e): return GridHit(day: day, exam: e)
+            }
+        }
     }
 
     /// 某一天的所有色块，按时间重叠情况分配并排的「车道」
-    private func layout(for day: Date) -> [LaidOut] {
+    private func layout(for day: Date, rows: GridRows) -> [LaidOut] {
         var items: [LaidOut] = []
         for c in timetable.courses(on: day) {
             let s = max(c.startPeriod, periodRange.lowerBound)
             let e = min(c.endPeriod, periodRange.upperBound)
             guard s <= e else { continue }
             items.append(LaidOut(id: "c-\(c.id)", kind: .course(c),
-                                 r0: Double(s - periodRange.lowerBound),
-                                 r1: Double(e - periodRange.lowerBound + 1)))
+                                 r0: rows.top(of: s), r1: rows.top(of: e) + 1))
         }
         for ev in timetable.events(on: day) {
-            let r0 = rowPosition(ev.start.minutesOfDay), r1 = rowPosition(ev.end.minutesOfDay)
+            let r0 = rows.position(ev.start.minutesOfDay), r1 = rows.position(ev.endMinutesOfDay)
             if r1 - r0 > 0.01 { items.append(LaidOut(id: "e-\(ev.id)", kind: .event(ev), r0: r0, r1: r1)) }
         }
         for ex in timetable.exams(on: day) {
-            let r0 = rowPosition(ex.start.minutesOfDay), r1 = rowPosition(ex.end.minutesOfDay)
+            let r0 = rows.position(ex.start.minutesOfDay), r1 = rows.position(ex.endMinutesOfDay)
             if r1 - r0 > 0.01 { items.append(LaidOut(id: "x-\(ex.id)", kind: .exam(ex), r0: r0, r1: r1)) }
         }
         items.sort { $0.r0 != $1.r0 ? $0.r0 < $1.r0 : $0.r1 > $1.r1 }
@@ -178,20 +201,6 @@ struct WeekGridView: View {
         return .upcoming
     }
 
-    /// 把一天里的某个时刻换算成「第几行」（可以是小数）
-    private func rowPosition(_ minute: Int) -> Double {
-        let ps = periodRange.compactMap { timetable.period($0) }.sorted { $0.index < $1.index }
-        for p in ps {
-            let row = Double(p.index - periodRange.lowerBound)
-            if minute < p.startMinutes { return row }
-            if minute <= p.endMinutes {
-                let len = Double(max(p.endMinutes - p.startMinutes, 1))
-                return row + Double(minute - p.startMinutes) / len
-            }
-        }
-        return Double(periodRange.count)
-    }
-
     // MARK: 表头 / 节次
 
     @ViewBuilder
@@ -217,10 +226,11 @@ struct WeekGridView: View {
 
             ForEach(Array(days.enumerated()), id: \.offset) { _, d in
                 let isToday = false
+                let rule = timetable.rule(on: d)
                 VStack(spacing: dense ? 0 : 2) {
                     Text(weekdayChars[d.isoWeekday])
                         .font(.system(size: dense ? 11 : 12, weight: isToday ? .bold : .medium))
-                    Text("\(cal.component(.day, from: d))")
+                    Text("\(cal.component(.day, from: d))" + (rule == nil ? "" : (rule!.follow == nil ? " 休" : " 补")))
                         .font(.system(size: dense ? 10 : 11, weight: isToday ? .bold : .regular, design: .rounded)
                             .monospacedDigit())
                 }
@@ -250,6 +260,87 @@ struct WeekGridView: View {
     }
 }
 
+/// 点中了哪个色块
+struct GridHit: Identifiable {
+    var day: Date
+    var course: Course? = nil
+    var event: Exam? = nil
+    var exam: Exam? = nil
+    var id: String { Adjustment.key(day) + (course?.id ?? event?.id ?? exam?.id ?? UUID()).uuidString }
+}
+
+private struct TapIf: ViewModifier {
+    let action: (() -> Void)?
+    func body(content: Content) -> some View {
+        if let action {
+            content.contentShape(Rectangle()).onTapGesture(perform: action)
+                .accessibilityAddTraits(.isButton)
+        } else { content }
+    }
+}
+
+/// 课表的纵向刻度：每节课一行；有安排落在午休、清早或深夜时，在对应位置多出一小行
+struct GridRows {
+    static let gapRow = 0.85
+    let range: ClosedRange<Int>
+    /// 按时间排好的节次
+    private let periods: [(index: Int, start: Int, end: Int)]
+    /// 空档的起止分钟和额外高度；第 i 个在第 i 节之前，最后一个在最后一节之后
+    private let gaps: [(from: Int, to: Int, extra: Double)]
+    var extra: Double { gaps.reduce(0) { $0 + $1.extra } }
+    var total: Double { Double(range.count) + extra }
+
+    init(timetable t: Timetable, days: [Date], range: ClosedRange<Int>) {
+        self.range = range
+        let ps = range.compactMap { i in t.period(i).map { (index: i, start: $0.startMinutes, end: $0.endMinutes) } }
+            .filter { $0.end > $0.start }
+        periods = ps
+        guard let first = ps.first, let last = ps.last else { gaps = []; return }
+        // 只显示一部分节次时：前面的空档归上一块，后面的空档（比如午休）归这一块
+        let isFirst = !t.periods.contains { $0.index < range.lowerBound && $0.endMinutes > 0 }
+        let next = t.periods.filter { $0.index > range.upperBound && $0.startMinutes > 0 }.map(\.startMinutes).min()
+        var g: [(from: Int, to: Int)] = [(isFirst ? 0 : first.start, first.start)]
+        for i in 1..<max(ps.count, 1) { g.append((ps[i - 1].end, max(ps[i].start, ps[i - 1].end))) }
+        g.append((last.end, next ?? 1440))
+        let spans = days.flatMap { d in (t.events(on: d) + t.exams(on: d)).map { (s: $0.start.minutesOfDay, e: $0.endMinutesOfDay) } }
+        gaps = g.map { gap in
+            let need = spans.contains { sp in
+                let inGap = min(sp.e, gap.to) - max(sp.s, gap.from)
+                guard inGap > 0 else { return false }
+                // 这件事有多少落在上课的格子里；几乎没有，就必须给它单独的位置
+                let inRows = ps.reduce(0) { $0 + max(0, min(sp.e, $1.end) - max(sp.s, $1.start)) }
+                return inGap >= 30 || inRows < 15
+            }
+            return (gap.from, gap.to, need ? Self.gapRow : 0)
+        }
+    }
+
+    /// 第 p 节的上沿在第几行
+    func top(of p: Int) -> Double {
+        let base = Double(p - range.lowerBound)
+        guard !gaps.isEmpty else { return base }
+        let k = periods.firstIndex { $0.index >= p } ?? periods.count
+        return base + gaps.prefix(k + 1).reduce(0) { $0 + $1.extra } - (k == periods.count ? gaps[k].extra : 0)
+    }
+
+    /// 一天里的某个时刻在第几行（可以是小数）
+    func position(_ minute: Int) -> Double {
+        guard let last = periods.last else { return 0 }
+        for (i, p) in periods.enumerated() {
+            let t = top(of: p.index)
+            if minute < p.start { return inGap(i, minute, bottom: t) }
+            if minute <= p.end { return t + Double(minute - p.start) / Double(p.end - p.start) }
+        }
+        return inGap(periods.count, minute, bottom: top(of: last.index) + 1 + gaps[periods.count].extra)
+    }
+    private func inGap(_ i: Int, _ minute: Int, bottom: Double) -> Double {
+        let g = gaps[i]
+        guard g.extra > 0, g.to > g.from else { return i == periods.count ? bottom - g.extra : bottom }
+        let f = min(max(Double(minute - g.from) / Double(g.to - g.from), 0), 1)
+        return bottom - g.extra + f * g.extra
+    }
+}
+
 struct CourseBlock: View {
     enum State { case past, ongoing, upcoming }
 
@@ -267,11 +358,7 @@ struct CourseBlock: View {
     /// 和别的日程并排、只有半格宽：只显示名字，竖着排
     var narrow: Bool = false
 
-    /// 「主校区 A101」→「A101」
-    private var room: String {
-        let parts = course.location.split(separator: " ")
-        return parts.count > 1 ? parts.dropFirst().joined(separator: " ") : course.location
-    }
+    private var room: String { course.room }
 
     @Environment(\.colorScheme) private var scheme
     private var th: Theme { Theme(scheme) }
@@ -290,7 +377,7 @@ struct CourseBlock: View {
         ZStack(alignment: .center) {
             if glass {
                 Color.clear.glassCard(cornerRadius: radius,
-                                      tint: ongoing ? .white : (colorful ? Color(hex: course.colorHex).opacity(0.5) : nil),
+                                      tint: ongoing ? th.fg : (colorful ? Color(hex: course.colorHex).opacity(0.5) : nil),
                                       interactive: true)
             } else if accented {
                 shape.fill(Color.white.opacity(state == .ongoing ? 0.4 : 0.18)).widgetAccentable()
@@ -374,7 +461,7 @@ struct ExamBlock: View {
                     .font(.system(size: compact ? 8 : 9.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(th.fg.opacity(0.65))
                 if !tiny && !exam.location.isEmpty {
-                    Text(exam.location.split(separator: " ").last.map(String.init) ?? exam.location)
+                    Text(exam.room + (exam.seat.map { " · \($0)号" } ?? ""))
                         .font(.system(size: compact ? 8 : 9.5, weight: .medium))
                         .foregroundStyle(th.fg.opacity(0.55))
                         .lineLimit(1)

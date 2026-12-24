@@ -45,6 +45,12 @@ enum InboxClient {
         return try JSONDecoder().decode(List.self, from: try await request("/inbox")).items
     }
 
+    /// 已经处理过、但服务器可能还没删掉的，避免重复弹出
+    static var handled: [String] { UserDefaults.standard.stringArray(forKey: "inboxHandled") ?? [] }
+    static func markHandled(_ id: String) {
+        UserDefaults.standard.set(Array((handled + [id]).suffix(200)), forKey: "inboxHandled")
+    }
+
     static func done(_ id: String) async {
         _ = try? await request("/inbox/\(id)/done", method: "POST")
     }
@@ -55,7 +61,8 @@ enum InboxClient {
         var lines = ["节次时间：" + t.periods.map { "第\($0.index)节 \($0.start)-\($0.end)" }.joined(separator: "，")]
         if let w = t.weekNumber(for: Date()) { lines.append("今天是第 \(w) 周") }
         lines.append("课程：")
-        for c in t.courses.sorted(by: { ($0.weekday, $0.startPeriod) < ($1.weekday, $1.startPeriod) }) {
+        let term = t.activeTermIndex(on: Date()).map { t.terms[$0] }
+        for c in (term?.courses ?? []).sorted(by: { ($0.weekday, $0.startPeriod) < ($1.weekday, $1.startPeriod) }) {
             var s = "- \(c.name)｜\(weekdayNames[c.weekday]) 第\(c.startPeriod)-\(c.endPeriod)节"
             if !c.location.isEmpty { s += "｜\(c.location)" }
             if !c.weeks.isEmpty { s += "｜第\(weeksText(c.weeks))周" }
@@ -67,7 +74,7 @@ enum InboxClient {
     // MARK: 后台检查 + 本地通知
 
     static func scheduleRefresh() {
-        guard enabled else { return }
+        guard enabled || Reminders.enabled else { return }
         let req = BGAppRefreshTaskRequest(identifier: refreshTaskID)
         req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         try? BGTaskScheduler.shared.submit(req)
@@ -80,7 +87,8 @@ enum InboxClient {
     /// 后台被唤醒时：有新的待确认就发一条通知（同一条只提醒一次）
     static func backgroundCheck() async {
         scheduleRefresh()
-        guard let items = try? await fetch(), !items.isEmpty else { return }
+        Reminders.reschedule(TimetableStore.load())
+        guard enabled, let items = try? await fetch(), !items.isEmpty else { return }
         var notified = Set(UserDefaults.standard.stringArray(forKey: "inboxNotified") ?? [])
         let fresh = items.filter { !notified.contains($0.id) }
         guard !fresh.isEmpty else { return }
@@ -95,54 +103,6 @@ enum InboxClient {
     }
 }
 
-/// 一条待确认日程的确认页
-struct InboxSheet: View {
-    @EnvironmentObject var model: TimetableModel
-    @Environment(\.dismiss) private var dismiss
-    let item: InboxItem
-    var onFinish: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let note = item.note, !note.isEmpty {
-                    Section("截图内容") { Text(note) }
-                }
-                Section("将要添加 \(item.ops.count) 项") {
-                    ForEach(Array(item.ops.enumerated()), id: \.offset) { _, o in
-                        Text(AdjustCode.describe(o)).font(.callout)
-                    }
-                }
-                if let s = item.summary, s.contains(where: { $0.contains("估计") }) {
-                    Section { Text("部分结束时间是 AI 估计的，可以导入后在首页长按删除再手动调整。").font(.footnote) }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .navigationTitle("AI 识别的日程")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("忽略", role: .destructive) {
-                        Task { await InboxClient.done(item.id) }
-                        onFinish(); dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("添加") {
-                        model.timetable = AdjustCode.apply(AdjustPayload(v: 1, note: item.note, ops: item.ops),
-                                                           to: model.timetable)
-                        Task { await InboxClient.done(item.id) }
-                        onFinish(); dismiss()
-                    }.bold()
-                }
-            }
-            .interactiveDismissDisabled()
-        }
-    }
-}
-
-/// 设置页里的「AI 收件箱」
 struct InboxSettingsSection: View {
     @AppStorage("inboxURL") private var url = ""
     @AppStorage("inboxToken") private var token = ""

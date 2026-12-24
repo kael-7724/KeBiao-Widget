@@ -10,6 +10,9 @@ import WebKit
     @Published var canGoBack = false
     @Published var currentURL = ""
     @Published var tabCount = 1
+    /// 当前在正方教务里、而且不是登录页：可以一键同步
+    @Published var canSync = false
+    @Published var syncing = false
 
     /// 第 0 个是主页面，后面是网页用 window.open / target=_blank 打开的「新标签页」
     var tabs: [WKWebView] = []
@@ -20,6 +23,22 @@ import WebKit
         tabCount = max(tabs.count, 1)
         canGoBack = (webView?.canGoBack ?? false) || tabs.count > 1
         currentURL = webView?.url?.absoluteString ?? ""
+        let path = webView?.url?.path ?? ""
+        canSync = path.contains("jwglxt/") && !path.contains("login") && !path.contains("/sso/")
+    }
+
+    /// 在隔离环境里执行脚本（正方的网页改写过 Array 的方法，不能直接在页面环境里跑）
+    func runScript(_ name: String, _ args: [String: Any] = [:]) async -> String? {
+        guard let wv = webView, let url = Bundle.main.url(forResource: name, withExtension: "js"),
+              let js = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return try? await wv.callAsyncJavaScript(js, arguments: args, in: nil, contentWorld: .defaultClient) as? String
+    }
+
+    func sync() async -> SyncResult? {
+        syncing = true
+        defer { syncing = false }
+        guard let text = await runScript("SyncScript") else { return nil }
+        return SyncResult.parse(text)
     }
 
     func goBack() {
@@ -98,7 +117,7 @@ struct JWWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
-        container.backgroundColor = .black
+        container.backgroundColor = .systemBackground
         let ucc = WKUserContentController()
         ucc.addUserScript(WKUserScript(source: ImportScripts.hook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         ucc.add(WeakHandler(context.coordinator), name: "kb")
@@ -146,7 +165,7 @@ struct JWWebView: UIViewRepresentable {
             wv.allowsBackForwardNavigationGestures = true
             wv.customUserAgent = desktop ? desktopUA : nil
             wv.isOpaque = false
-            wv.backgroundColor = .black
+            wv.backgroundColor = .systemBackground
             wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             return wv
         }
@@ -251,6 +270,8 @@ struct WebImportView: View {
     @State private var showPreview = false
     @State private var showExamPreview = false
     @State private var toast: String?
+    @State private var synced: SyncBox?
+    @State private var showRooms = false
 
     var body: some View {
         NavigationStack {
@@ -292,6 +313,8 @@ struct WebImportView: View {
                 ImportPreviewView(raws: state.found, source: state.source) { dismiss() }
                     .environmentObject(model)
             }
+            .sheet(item: $synced) { SyncPreview(result: $0.result) { dismiss() }.environmentObject(model) }
+            .sheet(isPresented: $showRooms) { RoomFinder(state: state).environmentObject(model) }
             .onAppear {
                 input = savedURL
                 if let u = normalized(savedURL) { loadURL = u }
@@ -323,9 +346,8 @@ struct WebImportView: View {
             Label("怎么导入", systemImage: "wand.and.stars").font(.title3.bold())
             Text("1. 在上面输入学校教务系统的网址并打开")
             Text("2. 正常登录（账号密码只在网页里输入，App 不保存）")
-            Text("3. 进入「个人课表查询」或「考试信息查询」，选好学年学期并查询")
-            Text("4. 识别到课程或考试后，底部会出现「导入」按钮")
-            Text("支持正方、强智，以及大多数带「星期一…星期日」表头的课表页面。")
+            Text("3. 登录后点底部的「一键同步」，课表（含下学期）、考试、成绩、调课通知和节次时间会一起取回来")
+            Text("一键同步支持新版正方。其他教务系统请打开课表页面，识别到课程后点「导入」。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -342,15 +364,29 @@ struct WebImportView: View {
                     .glassCapsule()
                     .transition(.opacity)
             }
-            if !state.foundExams.isEmpty {
+            if state.canSync {
+                HStack(spacing: 10) {
+                    Button { startSync() } label: {
+                        HStack(spacing: 8) {
+                            if state.syncing { ProgressView().tint(Color.inverse) }
+                            Text(state.syncing ? "正在同步…" : "一键同步")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .glassButtonStyle(prominent: true)
+                    .disabled(state.syncing)
+                    Button { showRooms = true } label: { Text("空教室") }
+                        .glassButtonStyle()
+                }
+                .controlSize(.large)
+            }
+            if !state.foundExams.isEmpty && !state.canSync {
                 Button { showExamPreview = true } label: {
                     Label("识别到 \(state.foundExams.count) 场考试，导入", systemImage: "calendar.badge.exclamationmark")
                         .frame(maxWidth: .infinity)
                 }
                 .glassButtonStyle(prominent: true)
                 .controlSize(.large)
-                .tint(.white)
-                .foregroundStyle(.black)
             }
             HStack(spacing: 10) {
                 Button { state.goBack() } label: {
@@ -385,6 +421,17 @@ struct WebImportView: View {
         .animation(.spring, value: state.foundExams.count)
     }
 
+    private func startSync() {
+        Task {
+            if let r = await state.sync(), !r.terms.isEmpty || r.exams != nil || r.grades != nil { synced = SyncBox(result: r) }
+            else {
+                withAnimation { toast = "没取到数据，请确认已经登录，再试一次" }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                withAnimation { toast = nil }
+            }
+        }
+    }
+
     private func go() {
         guard let u = normalized(input) else { return }
         savedURL = u.absoluteString
@@ -400,6 +447,7 @@ struct WebImportView: View {
     }
 }
 
+/// 从网页表格识别到的课表（非正方，或手动打开了课表页面）
 struct ImportPreviewView: View {
     @EnvironmentObject var model: TimetableModel
     @Environment(\.dismiss) private var dismiss
@@ -408,26 +456,35 @@ struct ImportPreviewView: View {
     var onDone: () -> Void
 
     @State private var replace = true
-    @State private var setWeek = true
-    @State private var currentWeek = 14
+    /// 导入到哪个学期；"new" = 新建
+    @State private var target = "new"
+    @State private var firstMonday = WeekGridView.monday(of: Date())
+    @State private var useWeeks = true
 
-    private var courses: [Course] { Importer.toCourses(raws, existing: model.timetable.courses) }
+    private var courses: [Course] { Importer.toCourses(raws, existing: model.timetable.allCourses) }
+    private var detected: String? { raws.first?.term }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Picker("导入方式", selection: $replace) {
-                        Text("替换现有课表").tag(true)
-                        Text("追加").tag(false)
+                    Picker("导入到", selection: $target) {
+                        ForEach(model.timetable.terms) { Text($0.name).tag($0.id) }
+                        Text("新学期").tag("new")
                     }
-                    .pickerStyle(.segmented)
-                    Toggle("设置当前周次", isOn: $setWeek)
-                    if setWeek {
-                        Stepper("今天是第 \(currentWeek) 周", value: $currentWeek, in: 1...30)
+                    if target != "new" {
+                        Picker("导入方式", selection: $replace) {
+                            Text("替换这学期的课").tag(true)
+                            Text("追加").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    Toggle("区分周次", isOn: $useWeeks)
+                    if useWeeks {
+                        DatePicker("第 1 周的周一", selection: $firstMonday, displayedComponents: .date)
                     }
                 } footer: {
-                    Text("来源：\(source)。设置周次后，单双周、前后半学期的课会只在对应的周显示。")
+                    if useWeeks { Text("来源：\(source)。按这个日期，今天是第 \(week) 周，请核对一下。") } else { Text("来源：\(source)") }
                 }
 
                 ForEach(1...7, id: \.self) { wd in
@@ -435,15 +492,12 @@ struct ImportPreviewView: View {
                     if !day.isEmpty {
                         Section(weekdayNames[wd]) {
                             ForEach(day) { c in
-                                HStack(spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 3).fill((model.timetable.colorful ?? false) ? Color(hex: c.colorHex) : Color.white.opacity(0.55)).frame(width: 5)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(c.name).bold()
-                                        Text("第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                        if !c.weeks.isEmpty {
-                                            Text("第 \(weeksText(c.weeks)) 周").font(.caption2).foregroundStyle(.secondary)
-                                        }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.name).bold()
+                                    Text("第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if !c.weeks.isEmpty {
+                                        Text("第 \(weeksText(c.weeks)) 周").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -460,31 +514,47 @@ struct ImportPreviewView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("导入", action: doImport).bold() }
             }
             .onAppear {
-                if let w = model.timetable.weekNumber(for: Date()), (1...30).contains(w) { currentWeek = w }
+                let t = model.timetable
+                if let d = detected { target = t.terms.contains { $0.id == d } ? d : (t.terms.count == 1 && t.terms[0].id == "local" ? "local" : "new") }
+                else { target = t.activeTermIndex(on: Date()).map { t.terms[$0].id } ?? "new" }
+                loadStart()
             }
+            .onChange(of: target) { loadStart() }
+        }
+    }
+
+    private var week: Int { Term(id: "", name: "", start: WeekGridView.monday(of: firstMonday)).rawWeek(for: Date()) ?? 1 }
+
+    private func loadStart() {
+        if let term = model.timetable.terms.first(where: { $0.id == target }) {
+            if let s = term.start { firstMonday = s }
         }
     }
 
     private func doImport() {
-        var t = model.timetable
-        t.courses = replace ? courses : t.courses + courses
-        // 节次不够就自动补上
-        let maxEnd = courses.map(\.endPeriod).max() ?? 0
-        var n = (t.periods.map(\.index).max() ?? 0)
-        while n < maxEnd { n += 1; t.periods.append(.init(index: n, start: "--:--", end: "--:--")) }
-        if let maxW = courses.flatMap(\.weeks).max() { t.totalWeeks = max(t.totalWeeks, maxW) }
-        if setWeek {
-            let cal = Calendar.mondayFirst
-            let today = cal.startOfDay(for: Date())
-            let thisMonday = cal.date(byAdding: .day, value: -(today.isoWeekday - 1), to: today)!
-            t.semesterStart = cal.date(byAdding: .day, value: -7 * (currentWeek - 1), to: thisMonday)
+        let list = courses
+        model.change("已导入 \(list.count) 条课") { t in
+            var i = t.terms.firstIndex { $0.id == target }
+            if i == nil {
+                let parts = (detected ?? "").split(separator: "-").map(String.init)
+                let name = parts.count == 2 ? Term.name(xnm: parts[0], xqm: parts[1]) : "新学期"
+                t.terms.append(Term(id: detected ?? "local-" + UUID().uuidString.prefix(6), name: name))
+                i = t.terms.count - 1
+            }
+            let k = i!
+            t.terms[k].courses = replace ? list + t.terms[k].courses.filter { $0.source == "手动" } : t.terms[k].courses + list
+            t.terms[k].start = useWeeks ? WeekGridView.monday(of: firstMonday) : nil
+            if let w = list.flatMap(\.weeks).max() { t.terms[k].totalWeeks = max(t.terms[k].totalWeeks, w) }
+            // 节次不够就自动补上
+            let maxEnd = list.map(\.endPeriod).max() ?? 0
+            var n = t.periods.map(\.index).max() ?? 0
+            while n < maxEnd { n += 1; t.periods.append(.init(index: n, start: "--:--", end: "--:--")) }
+            t.terms.removeAll { $0.id == "local" && $0.courses.isEmpty }
         }
-        model.timetable = t
         dismiss()
         onDone()
     }
 }
-
 
 struct ExamImportView: View {
     @EnvironmentObject var model: TimetableModel
@@ -504,23 +574,10 @@ struct ExamImportView: View {
                 Section {
                     Toggle("不导入已经考完的", isOn: $skipPast)
                 } footer: {
-                    Text("导入后会替换原来的考试安排。考试会画在课表对应的那天，并出现在「考试倒计时」小组件里。")
+                    Text("会更新之前从教务导入的考试，你手动加的考试会保留。")
                 }
                 Section("\(exams.count) 场考试") {
-                    ForEach(exams) { e in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(e.name).bold()
-                                Spacer()
-                                Text(e.daysLeft <= 0 ? "今天" : "还有 \(e.daysLeft) 天")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(e.daysLeft <= 7 ? .primary : .secondary)
-                            }
-                            Text(e.start.formatted(.dateTime.month().day().weekday()) + "  " + e.timeText)
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text("@" + e.location).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    ForEach(exams) { ExamLine(exam: $0) }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -531,12 +588,28 @@ struct ExamImportView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("导入") {
-                        model.timetable.exams = exams
+                        let list = exams
+                        model.change("已导入 \(list.count) 场考试") { $0.exams = SyncMerge.mergeExams(list, old: $0.exams ?? []) }
                         dismiss()
                         onDone()
                     }.bold()
                 }
             }
+        }
+    }
+}
+
+struct ExamLine: View {
+    let exam: Exam
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(exam.name).bold()
+                Spacer()
+                Text(exam.end < Date() ? "已考" : (exam.daysLeft <= 0 ? "今天" : "还有 \(exam.daysLeft) 天"))
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+            }
+            Text(exam.start.cnDay + "  " + exam.timeText + " · " + exam.location).font(.caption).foregroundStyle(.secondary)
         }
     }
 }

@@ -4,12 +4,15 @@ import WidgetKit
 @main
 struct KeBiaoApp: App {
     @StateObject private var model = TimetableModel()
+    @AppStorage("appearance") private var appearance = "system"
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environmentObject(model)
-                .preferredColorScheme(.dark)
-                .tint(.white)
+                .preferredColorScheme(appearance == "dark" ? .dark : (appearance == "light" ? .light : nil))
+                .tint(.primary)
+                .toggleStyle(SwitchToggleStyle(tint: .switchOn))
         }
         .backgroundTask(.appRefresh(InboxClient.refreshTaskID)) {
             await InboxClient.backgroundCheck()
@@ -17,115 +20,137 @@ struct KeBiaoApp: App {
     }
 }
 
-final class TimetableModel: ObservableObject {
-    @Published var timetable: Timetable {
-        didSet {
-            TimetableStore.save(timetable)
-            WidgetCenter.shared.reloadAllTimelines()
-        }
-    }
-    init() { timetable = TimetableStore.load() }
-
-    var maxPeriod: Int { timetable.periods.map(\.index).max() ?? 12 }
-
-    func upsert(_ c: Course) {
-        if let i = timetable.courses.firstIndex(where: { $0.id == c.id }) {
-            timetable.courses[i] = c
-        } else {
-            timetable.courses.append(c)
-        }
-    }
-    func delete(_ c: Course) { timetable.courses.removeAll { $0.id == c.id } }
+extension Color {
+    /// 主文字色的反色：深色模式是黑，浅色模式是白
+    static let inverse = Color(uiColor: .systemBackground)
+    /// 开关打开时的底色：深色模式不能用纯白，否则和白色圆钮混在一起
+    static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.55, alpha: 1) : .black })
 }
 
-let weekdayNames = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+@MainActor final class TimetableModel: ObservableObject {
+    struct Undo: Equatable { let id = UUID(); let label: String; let previous: Timetable
+        static func == (a: Undo, b: Undo) -> Bool { a.id == b.id } }
 
-struct ContentView: View {
+    @Published var timetable: Timetable { didSet { scheduleSave() } }
+    @Published var undo: Undo?
+    private var saveTask: Task<Void, Never>?
+    private var dirty = false
+
+    /// 截图用：带 -demo 启动时只显示虚构的示例数据，不读写真实课表
+    static let demo = CommandLine.arguments.contains("-demo")
+
+    init() { timetable = Self.demo ? DefaultSchedule.sample() : TimetableStore.load() }
+
+    /// 连续修改（比如改节次时间时一个字一个字地打）合并成一次保存，不会每敲一下都刷新小组件
+    private func scheduleSave() {
+        dirty = true
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+    func flush() {
+        guard dirty, !Self.demo else { return }
+        dirty = false
+        saveTask?.cancel()
+        TimetableStore.save(timetable)
+        WidgetCenter.shared.reloadAllTimelines()
+        Reminders.reschedule(timetable)
+    }
+
+    /// 可以撤销的修改：底部会出现「撤销」
+    func change(_ label: String, _ body: (inout Timetable) -> Void) {
+        let old = timetable
+        var t = timetable
+        body(&t)
+        timetable = t
+        withAnimation(.snappy) { undo = Undo(label: label, previous: old) }
+        let id = undo?.id
+        Task {
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
+            if undo?.id == id { withAnimation(.snappy) { undo = nil } }
+        }
+    }
+    func performUndo() {
+        guard let u = undo else { return }
+        timetable = u.previous
+        withAnimation(.snappy) { undo = nil }
+    }
+
+    var maxPeriod: Int { max(timetable.periods.map(\.index).max() ?? 12, 1) }
+
+    /// 这门课在哪个学期里
+    func termID(of c: Course) -> String? {
+        timetable.terms.first { $0.courses.contains { $0.id == c.id } }?.id
+    }
+    func upsert(_ c: Course, termID: String?) {
+        change("已保存「\(c.name)」") { t in
+            for k in t.terms.indices {
+                if let i = t.terms[k].courses.firstIndex(where: { $0.id == c.id }) { t.terms[k].courses[i] = c; return }
+            }
+            if t.terms.isEmpty { t.terms = [Term(id: "local", name: "本学期")] }
+            let k = t.terms.firstIndex { $0.id == termID } ?? t.activeTermIndex(on: Date()) ?? 0
+            t.terms[k].courses.append(c)
+        }
+    }
+    func delete(_ c: Course) {
+        change("已删除「\(c.name)」") { t in
+            for k in t.terms.indices { t.terms[k].courses.removeAll { $0.id == c.id } }
+        }
+    }
+}
+
+/// 四个页面 + 收件箱、调课码、撤销提示
+struct RootView: View {
     @EnvironmentObject var model: TimetableModel
-    @State private var shownDate = Date()
-    @State private var editing: Course?
-    @State private var showSettings = false
-    @State private var showImport = false
-    @State private var pendingAdjust: PendingAdjust?
-    @State private var inboxQueue: [InboxItem] = []
-    @State private var currentInbox: InboxItem?
     @Environment(\.scenePhase) private var scenePhase
-    @State private var badCode = false
+    @State private var tab = TimetableModel.demo ? (UserDefaults.standard.string(forKey: "tab") ?? "today") : "today"
+    @State private var pending: PendingOps?
+    @State private var queue: [PendingOps] = []
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    weekBar
-                    WeekGridView(timetable: model.timetable, date: shownDate,
-                                 periodRange: 1...model.maxPeriod, glassBlocks: true, showTeacher: true)
-                        .frame(height: CGFloat(model.maxPeriod) * 64 + 44)
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 4)
-                        .glassCard(cornerRadius: 28)
-
-                    if model.timetable.courses.isEmpty || model.timetable.courses.count <= 3 {
-                        Button { showImport = true } label: {
-                            Label("从教务系统一键导入课表", systemImage: "globe").frame(maxWidth: .infinity)
-                        }
-                        .glassButtonStyle(prominent: true)
-                        .controlSize(.large)
-                    }
-
-                    if !model.timetable.upcomingAgenda.isEmpty { agendaSection }
-
-                    if !model.timetable.examList.isEmpty { examSection }
-
-                    AdjustmentList()
-
-                    courseList
-
-                    if !TimetableStore.isShared {
-                        Text("提示：当前签名没有 App Group，小组件读不到这里的修改。到「设置 → 小组件」看详情。")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                .padding()
-            }
-            .background(AppBackground())
-            .navigationTitle("课表")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { pasteCode() } label: { Image(systemName: "wand.and.stars") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showImport = true } label: { Image(systemName: "square.and.arrow.down.on.square") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        editing = Course(name: "", teacher: "", location: "", weekday: 1,
-                                         startPeriod: 1, endPeriod: 2,
-                                         colorHex: Palette.colors.randomElement()!)
-                    } label: { Image(systemName: "plus") }
-                }
-            }
-            .sheet(item: $editing) { c in EditCourseView(course: c).environmentObject(model) }
-            .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
-            .sheet(item: $currentInbox) { item in
-                InboxSheet(item: item) { showNextInbox() }.environmentObject(model)
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshInbox() }
-                if phase == .background { InboxClient.scheduleRefresh() }
-            }
-            .task { refreshInbox() }
-            .sheet(item: $pendingAdjust) { p in AdjustSheet(payload: p.payload).environmentObject(model) }
-            .alert("没识别到调课码", isPresented: $badCode) { Button("好") {} } message: {
-                Text("先在 Claude 里复制调课码（KEBIAO1: 开头），再点这个按钮。")
-            }
-            .onOpenURL { url in
-                if let p = AdjustCode.parse(url.absoluteString) { pendingAdjust = PendingAdjust(payload: p) }
-            }
-            .fullScreenCover(isPresented: $showImport) { WebImportView().environmentObject(model) }
+        TabView(selection: $tab) {
+            TodayView(goto: { tab = $0 }).tabItem { Label("今天", systemImage: "sun.max") }.tag("today")
+            WeekView().tabItem { Label("课表", systemImage: "square.grid.3x3") }.tag("week")
+            PlanView().tabItem { Label("日程", systemImage: "calendar") }.tag("plan")
+            StudyView().tabItem { Label("学业", systemImage: "graduationcap") }.tag("study")
         }
+        .overlay(alignment: .bottom) { undoBar }
+        .sheet(item: $pending, onDismiss: showNext) { OpsSheet(pending: $0).environmentObject(model) }
+        .onOpenURL { url in
+            if ["today", "week", "plan", "study"].contains(url.host ?? "") { tab = url.host! }
+            else if let p = AdjustCode.parse(url.absoluteString) { offer(PendingOps(payload: p)) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshInbox(); Reminders.reschedule(model.timetable) }
+            if phase != .active { model.flush() }
+            if phase == .background { InboxClient.scheduleRefresh() }
+        }
+        .task { refreshInbox() }
+        .modifier(DemoSheet())
+        .environment(\.offerOps, OfferOps { offer($0) })
+    }
+
+    @ViewBuilder private var undoBar: some View {
+        if let u = model.undo {
+            HStack(spacing: 14) {
+                Text(u.label).font(.subheadline).lineLimit(1)
+                Button("撤销") { model.performUndo() }.font(.subheadline.bold())
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .glassCapsule()
+            .padding(.bottom, 66)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func offer(_ p: PendingOps) {
+        if pending == nil { pending = p } else { queue.append(p) }
+    }
+    private func showNext() {
+        if !queue.isEmpty { pending = queue.removeFirst() }
     }
 
     private func refreshInbox() {
@@ -133,162 +158,33 @@ struct ContentView: View {
         Task {
             await InboxClient.uploadContext(model.timetable)
             guard let items = try? await InboxClient.fetch() else { return }
-            await MainActor.run {
-                inboxQueue = items
-                if currentInbox == nil, pendingAdjust == nil, !items.isEmpty {
-                    currentInbox = inboxQueue.removeFirst()
-                }
-            }
-        }
-    }
-
-    private func showNextInbox() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            if !inboxQueue.isEmpty { currentInbox = inboxQueue.removeFirst() }
-        }
-    }
-
-    private func pasteCode() {
-        if let s = UIPasteboard.general.string, let p = AdjustCode.parse(s) {
-            pendingAdjust = PendingAdjust(payload: p)
-        } else {
-            badCode = true
-        }
-    }
-
-    private var weekBar: some View {
-        let week = model.timetable.weekNumber(for: shownDate)
-        return HStack {
-            Button { shift(-7) } label: { Image(systemName: "chevron.left") }
-            Spacer()
-            VStack(spacing: 2) {
-                Text(week.map { "第 \($0) 周" } ?? "本周")
-                    .font(.headline)
-                Button("回到今天") { shownDate = Date() }
-                    .font(.caption)
-            }
-            Spacer()
-            Button { shift(7) } label: { Image(systemName: "chevron.right") }
-        }
-        .padding(.horizontal, 18).padding(.vertical, 10)
-        .glassCapsule()
-    }
-
-    private func shift(_ d: Int) {
-        shownDate = Calendar.current.date(byAdding: .day, value: d, to: shownDate) ?? shownDate
-    }
-
-    /// 日程：方案 C 的倒计时卡片样式，最近的一条白底高亮
-    private var agendaSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("日程（长按可删除）").font(.headline)
-            ForEach(Array(model.timetable.upcomingAgenda.prefix(20).enumerated()), id: \.element.id) { i, it in
-                let n = it.daysFrom(Date())
-                let hero = i == 0
-                HStack(spacing: 14) {
-                    VStack(spacing: 0) {
-                        Text(n == 0 ? "今天" : "\(n)")
-                            .font(.system(size: n == 0 ? 20 : (hero ? 38 : 30), weight: .bold, design: .rounded).monospacedDigit())
-                        if n > 0 { Text(it.isDeadline ? "天截止" : "天后").font(.caption2.weight(.semibold)).opacity(0.6) }
-                    }
-                    .frame(width: 56)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(it.kind).font(.caption2.weight(.bold)).opacity(0.5)
-                        Text(it.title).font(.body.weight(.semibold))
-                        Text((it.day?.formatted(.dateTime.month().day().weekday()) ?? it.date) + "  " + it.timeText
-                             + (it.location.isEmpty ? "" : " · " + it.location))
-                            .font(.caption).opacity(0.6)
-                    }
-                    Spacer()
-                }
-                .padding(14)
-                .foregroundStyle(hero ? Color.black : Color.white)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    if hero { shape.fill(Color.white) }
-                    else if it.isDeadline { shape.strokeBorder(Color.white, lineWidth: 1.2) }
-                    else { shape.fill(Color.white.opacity(0.1)) }
-                }
-                .contextMenu {
-                    Button("删除", role: .destructive) { model.timetable.agenda?.removeAll { $0.id == it.id } }
-                }
-            }
-        }
-    }
-
-    private var examSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("考试安排（长按可删除）").font(.headline)
-            ForEach(model.timetable.examList) { e in
-                let past = e.end < Date()
-                HStack(spacing: 12) {
-                    VStack(spacing: 0) {
-                        Text(past ? "已考" : (e.daysLeft <= 0 ? "今天" : "\(e.daysLeft)"))
-                            .font(.system(size: past || e.daysLeft <= 0 ? 15 : 24, weight: .heavy).monospacedDigit())
-                        if !past && e.daysLeft > 0 { Text("天").font(.caption2) }
-                    }
-                    .frame(width: 48)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(e.name).font(.body.bold())
-                        Text(e.start.formatted(.dateTime.month().day().weekday()) + "  " + e.timeText)
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("@" + e.location).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(12)
-                .opacity(past ? 0.45 : 1)
-                .glassCard(cornerRadius: 18, tint: !past && e.daysLeft <= 7 ? .white.opacity(0.18) : nil)
-                .contextMenu {
-                    Button("删除这场考试", role: .destructive) {
-                        model.timetable.exams?.removeAll { $0.id == e.id }
-                    }
-                }
-            }
-        }
-    }
-
-    private var courseList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("全部课程（点按编辑）").font(.headline)
-            ForEach(model.timetable.courses.sorted {
-                ($0.weekday, $0.startPeriod) < ($1.weekday, $1.startPeriod)
-            }) { c in
-                Button { editing = c } label: {
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 3).fill((model.timetable.colorful ?? false) ? Color(hex: c.colorHex) : Color.white.opacity(0.55)).frame(width: 6)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(c.name).font(.body.bold())
-                            Text("\(weekdayNames[c.weekday]) 第\(c.startPeriod)-\(c.endPeriod)节 · \(c.teacher) · \(c.location)")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if !c.weeks.isEmpty {
-                                Text("周次：" + weeksText(c.weeks)).font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                    }
-                    .padding(12)
-                    .glassCard(cornerRadius: 18, interactive: true)
-                }
-                .buttonStyle(.plain)
-            }
+            let known = Set(queue.map(\.id) + [pending?.id].compactMap { $0 } + InboxClient.handled)
+            for i in items where !known.contains(i.id) { offer(PendingOps(inbox: i)) }
         }
     }
 }
 
-/// [1,2,3,5,7] -> "1-3, 5, 7"
-func weeksText(_ w: [Int]) -> String {
-    let s = Array(Set(w)).sorted()
-    var parts: [String] = []
-    var i = 0
-    while i < s.count {
-        var j = i
-        while j + 1 < s.count && s[j + 1] == s[j] + 1 { j += 1 }
-        parts.append(i == j ? "\(s[i])" : "\(s[i])-\(s[j])")
-        i = j + 1
+/// 子页面用它把调课码交给确认页
+struct OfferOps { var call: (PendingOps) -> Void = { _ in }
+    init(_ f: @escaping (PendingOps) -> Void = { _ in }) { call = f } }
+private struct OfferOpsKey: EnvironmentKey { static let defaultValue = OfferOps() }
+extension EnvironmentValues {
+    var offerOps: OfferOps { get { self[OfferOpsKey.self] } set { self[OfferOpsKey.self] = newValue } }
+}
+
+/// 每页右上角都有的设置按钮
+struct SettingsButton: ViewModifier {
+    @EnvironmentObject var model: TimetableModel
+    @State private var show = false
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { show = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("设置")
+                }
+            }
+            .sheet(isPresented: $show) { SettingsView().environmentObject(model) }
     }
-    return parts.joined(separator: ", ")
 }
 
 /// "1-8, 10, 12-16" -> [1...8, 10, 12...16]
@@ -304,4 +200,20 @@ func parseWeeks(_ text: String) -> [Int] {
         else if r.count == 1 { out.append(r[0]) }
     }
     return Array(Set(out)).sorted()
+}
+
+extension Date {
+    /// "12月24日 周四"
+    var cnDay: String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 EEE"
+        return f.string(from: self)
+    }
+}
+
+struct SectionTitle: View {
+    let text: String
+    init(_ t: String) { text = t }
+    var body: some View {
+        Text(text).font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+    }
 }

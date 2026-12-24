@@ -34,6 +34,7 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/KeBiao.app Payload/
           ls Payload/KeBiao.app/PlugIns
+          test -f Payload/KeBiao.app/SyncScript.js && test -f Payload/KeBiao.app/RoomScript.js
           zip -qry KeBiao.ipa Payload
           ls -lh KeBiao.ipa
       - uses: actions/upload-artifact@v4
@@ -41,13 +42,19 @@ jobs:
           name: KeBiao-ipa
           path: KeBiao.ipa
 
-  preview:
+  test:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      - name: Render widget previews
+      - name: Logic tests
         run: |
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
+          TZ=Asia/Shanghai xcrun swiftc -target arm64-apple-macos26.0 \
+            Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift Shared/WeekGridView.swift \
+            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Tests/main.swift -o logic-tests
+          TZ=Asia/Shanghai ./logic-tests
+      - name: Render widget previews
+        run: |
           xcrun swiftc -parse-as-library -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift \
             Shared/WeekGridView.swift Shared/AgendaWidgetView.swift Preview/render.swift -o render
@@ -56,3 +63,45 @@ jobs:
         with:
           name: previews
           path: preview-*.png
+
+  screenshots:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the app in the simulator with fictional demo data
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
+          brew install xcodegen; xcodegen generate
+          set -o pipefail
+          xcodebuild -project KeBiao.xcodeproj -scheme KeBiao -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          DEV=$(xcrun simctl list devices available -j | python3 -c "
+          import json,re,sys
+          d=json.load(sys.stdin)['devices']
+          c=[(k,x['name'],x['udid']) for k,v in d.items() if 'iOS' in k for x in v if re.fullmatch(r'iPhone \d+( Pro)?', x['name'])]
+          c.sort(); print(c[-1][2]); print(c[-1],file=sys.stderr)")
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/KeBiao.app
+          for look in dark light; do
+            xcrun simctl ui "$DEV" appearance $look
+            for tab in today week plan study; do
+              xcrun simctl terminate "$DEV" com.kael.kebiao || true
+              xcrun simctl launch "$DEV" com.kael.kebiao -demo -tab $tab -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+              sleep 7
+              xcrun simctl io "$DEV" screenshot "app-$tab-$look.png"
+            done
+            for page in detail sync ops settings editor rules; do
+              xcrun simctl terminate "$DEV" com.kael.kebiao || true
+              xcrun simctl launch "$DEV" com.kael.kebiao -demo -page $page -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+              sleep 6
+              xcrun simctl io "$DEV" screenshot "page-$page-$look.png"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            app-*.png
+            page-*.png
