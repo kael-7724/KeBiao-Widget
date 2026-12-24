@@ -4,7 +4,7 @@ const UA = 'ipcheck/1.0 (+https://kkpcenluv.fun; kael@kkpcenluv.fun)';
 const pct = n => Math.max(0, Math.min(1, n / 100));
 class Say extends Error {}                       // 可以直接给人看的错误
 async function get(url, init = {}) {
-  const r = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...init.headers }, signal: AbortSignal.timeout(9000) });
+  const r = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...init.headers }, signal: AbortSignal.timeout(5000) });
   if (r.status === 429) throw new Say('今天的查询额度用完了');
   if (r.status === 401 || r.status === 403) throw new Say(init.keyed ? 'key 无效或没有权限' : '对方拒绝了请求');
   if (r.status === 402) throw new Say('套餐额度用完了');
@@ -191,20 +191,20 @@ export const SOURCES = [
     const { as, prefix } = await route(c); if (!as || !prefix) return { say: '这个地址没有在互联网上广播' };
     const { data: d } = await get(`${RIPE}rpki-validation/data.json?${APP}${as}&prefix=${encodeURIComponent(prefix)}`);
     const t = d?.status || '', rpki = t === 'valid' ? 'valid' : t.startsWith('invalid') ? 'invalid' : 'unknown';
-    return { say: { valid: '路由签名有效', invalid: '路由签名不符', unknown: '路由没有签名' }[rpki], rpki };
+    return { say: { valid: '签名有效', invalid: '签名不符', unknown: '没有签名' }[rpki], rpki };
   } },
   { id: 'ripestat', group: 'route', name: 'RIPEstat', ttl: 6, async run(c) {
     const { as, prefix } = await route(c); if (!as || !prefix) return { say: '这个地址没有在互联网上广播', seen: 0 };
     const { data: d } = await get(`${RIPE}routing-status/data.json?${APP}${encodeURIComponent(prefix)}`);
     const v = d?.visibility?.[c.v === 4 ? 'v4' : 'v6'], seen = v?.total_ris_peers ? v.ris_peers_seeing / v.total_ris_peers : undefined;
-    return { say: `${prefix} 由 AS${as} 广播${seen === undefined ? '' : `，${Math.round(seen * 100)}% 的观测点能看到`}`, seen, info: { asn: 'AS' + as, prefix } };
+    return { say: seen === undefined ? `由 AS${as} 广播` : seen > .95 ? '全网可见' : `${Math.round(seen * 100)}% 的观测点可见`, seen, info: { asn: 'AS' + as, prefix } };
   } },
   // 五大注册局每天公布的分配表，经 RIPEstat 查询
   { id: 'rir', group: 'route', name: 'RIR', ttl: 24, async run({ ip }) {
     const q = x => get(`${RIPE}${x}/data.json?${APP}${encodeURIComponent(ip)}`).then(j => j.data), [c, w] = await Promise.all([q('rir-stats-country'), q('rir').catch(() => null)]);
     const l = c?.located_resources?.[0], reg = /^[A-Z]{2}$/.test(l?.location) && l.location !== 'EU' ? l.location : undefined;
     if (!l) return { say: '没有查到分配记录' };
-    return { say: `${l.resource} 由 ${w?.rirs?.[0]?.rir || '注册局'} 分配${reg ? `，登记国家 ${reg}` : ''}`, reg };
+    return { say: `${w?.rirs?.[0]?.rir || '注册局'}${reg ? `，登记国家 ${reg}` : ''}`, reg };
   } },
   { id: 'radar', group: 'route', name: 'Cloudflare Radar', key: 'RADAR_TOKEN', ttl: 24, async run({ ip, key }) {
     const h = { keyed: true, headers: { Authorization: 'Bearer ' + key } }, R = 'https://api.cloudflare.com/client/v4/radar/';
@@ -214,7 +214,7 @@ export const SOURCES = [
   } },
   { id: 'ip2location', group: 'geo', name: 'IP2Location', key: 'IP2LOCATION_KEY', keyless: true, ttl: 6, async run(c) {
     const j = await ip2l(c);
-    return { say: words(j.country_name, j.region_name, j.city_name), cc: j.country_code, info: { asn: j.asn && 'AS' + j.asn, org: j.as, place: [j.country_name, j.region_name, j.city_name] } };
+    return { say: words(j.country_name?.replace(' of America', ''), j.region_name, j.city_name), cc: j.country_code, info: { asn: j.asn && 'AS' + j.asn, org: j.as, place: [j.country_name, j.region_name, j.city_name] } };
   } },
   { id: 'maxmind', group: 'geo', name: 'MaxMind GeoLite2', key: 'MAXMIND_KEY', ttl: 24, async run({ ip, key }) {
     const j = await get(`https://geolite.info/geoip/v2.1/city/${encodeURIComponent(ip)}`, { keyed: true, headers: { Authorization: 'Basic ' + btoa(key) } });
@@ -242,12 +242,12 @@ export const SOURCES = [
   } },
   { id: 'ipguide', group: 'geo', name: 'ip.guide', ttl: 24, async run({ ip }) {
     const j = await get(`https://ip.guide/${encodeURIComponent(ip)}`), a = j.network?.autonomous_system, l = j.location || {};
-    return { say: words(l.country, l.city, a?.organization), cc: ccOf(l.country, 'en'), info: { asn: a?.asn && 'AS' + a.asn, org: a?.organization, prefix: j.network?.cidr } };
+    return { say: words(l.country, l.city), cc: ccOf(l.country, 'en'), info: { asn: a?.asn && 'AS' + a.asn, org: a?.organization, prefix: j.network?.cidr } };
   } },
   { id: 'ipapiis', group: 'risk', name: 'ipapi.is', key: 'IPAPIIS_KEY', keyless: true, ttl: 24, async run({ ip, key }) {
     const j = await get(`https://api.ipapi.is/?q=${encodeURIComponent(ip)}`, key ? { keyed: true, headers: { Authorization: 'Bearer ' + key } } : {});
     const l = j.location || {}, base = { cc: l.country_code || ccOf(j.country, 'en'), info: { host: j.hostname } };
-    if (j.is_vpn === undefined) return { say: '没填 key 只给归属地：' + words(j.country, j.region, j.city), need: true, ...base };
+    if (j.is_vpn === undefined) return { say: '没填 key，只给归属地：' + words(j.country, j.region, j.city), need: true, ...base };
     return { say: yes(j, { is_tor: 'Tor', is_proxy: '代理', is_vpn: 'VPN', is_datacenter: '机房', is_abuser: '有滥用记录' }) || '没有发现异常',
       ...anon(j.is_tor ? 'tor' : j.is_proxy ? 'proxy' : j.is_vpn ? 'vpn' : ''), abuse: j.is_abuser ? .6 : 0, net: j.is_datacenter ? 'hosting' : j.is_mobile ? 'mobile' : NET[j.company?.type], ...base };
   } },
@@ -291,7 +291,7 @@ export const SOURCES = [
     let lo = 0, hi = c - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s[m] <= n) lo = m; else hi = m - 1; }
     const [g, p, t, isp, cc] = new TextDecoder().decode(new Uint8Array(a, 4 + c * 6)).split('\n')[x[lo]].split('|');
     const zh = region([g, p, t]);
-    return { say: words(...zh, isp), cc: ccOf(zh[0], 'zh-CN') || (/^[A-Z]{2}$/.test(cc) ? cc : undefined), info: { zh, isp } };
+    return { say: words(...zh), cc: ccOf(zh[0], 'zh-CN') || (/^[A-Z]{2}$/.test(cc) ? cc : undefined), info: { zh, isp } };
   } },
 ];
 export { Say };

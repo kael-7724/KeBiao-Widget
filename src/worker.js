@@ -58,14 +58,14 @@ export default {
     if (u.pathname === '/api/login' && req.method === 'POST') return login(req, env, who);
     if (u.pathname === '/api/logout' && req.method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': 's=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict' });
     const full = await authed(req, env);
-    if (u.pathname === '/api/me') return json({ ip: parse(who)?.ip || '', login: full, password: !!env.SITE_PASSWORD });
+    if (u.pathname === '/api/me') return json({ ip: parse(who)?.ip || '', login: full, password: !!env.SITE_PASSWORD, keys: SOURCES.filter(x => x.key && env[x.key]).map(x => x.id) });
     if (u.pathname !== '/api/check' || req.method !== 'GET') return json({ error: '没有这个地址' }, 404);
     const addr = parse(u.searchParams.get('ip'));
     if (!addr) return json({ error: '这不是有效的 IP 地址' }, 400);
     if (isPrivate(addr)) return json({ error: '这是内网或保留地址，没有纯净度可查' }, 400);
     if (!full && env.CHECK_RL && !(await env.CHECK_RL.limit({ key: who })).success) return json({ error: '查得太频繁，一分钟后再来' }, 429);
     // 一个 IP 的结果存成一份，每家按各自的时限过期
-    const ck = new Request(`https://ipcheck.internal/v5/${full ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
+    const ck = new Request(`https://ipcheck.internal/v6/${full ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
     const saved = full && u.searchParams.has('fresh') ? {} : await caches.default.match(ck).then(r => r ? r.json() : {});
     const m = {}, memo = (k, f) => m[k] ||= f();   // 同一次查询里共用的请求只发一遍
     const rs = await Promise.all(SOURCES.map(s => one(s, addr, env, full, saved, memo)));
