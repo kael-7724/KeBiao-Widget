@@ -34,7 +34,7 @@ async function one(src, addr, env, ctx, full, fresh) {
   if (ck && !fresh) { const hit = await caches.default.match(ck); if (hit) return { ...await hit.json(), cached: true }; }
   try {
     const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env }) };
-    if (ck) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
+    if (ck && !r.partial) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
     return r;
   } catch (e) {
     // 不外传原始报错：里面可能有带 key 的网址

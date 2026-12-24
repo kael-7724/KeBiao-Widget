@@ -71,9 +71,10 @@ export function score(results) {
   const c = caps.sort((a, b) => a.n - b.n)[0];
   const limited = c && raw > c.n ? c : null;
 
-  // 匿名和滥用是核心，任一项完全没数据就不给分；名单只有 IPv4 版，查 IPv6 时允许缺
+  // 匿名和滥用是核心，任一项完全没数据就不给分；名单只有 IPv4 版，查 IPv6 时允许缺。
+  // 例外：已经有硬伤（封顶 50 或更低），坏消息足够下结论，照样给分
   const v6 = results.some(x => x.v6);
-  const enough = anon.length > 0 && abuse.length > 0 && (v6 || lists.length >= 3);
+  const enough = c?.n <= 50 || anon.length > 0 && abuse.length > 0 && (v6 || lists.length >= 3);
   return {
     enough, score: enough ? Math.round(limited ? limited.n : raw) : null,
     grade: enough ? grade(Math.round(limited ? limited.n : raw)) : '数据不足',

@@ -8,7 +8,8 @@ async function get(url, init = {}) {
   if (r.status === 401 || r.status === 403) throw new Say(init.keyed ? 'key 无效或没有权限' : '对方拒绝了请求');
   if (r.status === 402) throw new Say('套餐额度用完了');
   if (!r.ok) throw new Say(`对方返回 ${r.status}`);
-  return r.json().catch(() => { throw new Say('对方返回的内容看不懂'); });
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { console.error('not json', new URL(url).hostname, r.status, r.headers.get('content-type'), t.slice(0, 300)); throw new Say('对方返回的内容看不懂'); }
 }
 const yes = (o, m) => Object.entries(m).filter(([k]) => o?.[k]).map(([, v]) => v).join('、');
 
@@ -121,11 +122,14 @@ export const SOURCES = [
       cc: d.countryCode, info: { org: d.isp, host: d.hostnames?.[0] } };
   } },
   { id: 'dshield', name: 'SANS DShield', ttl: 6, async run({ ip, v, env }) {
-    const [j, l] = await Promise.all([get(`https://isc.sans.edu/api/ip/${ip}?json`), v === 4 ? list(env, 'dshield') : null]);
-    const d = j.ip || {}, targets = +d.attacks || 0, fresh = d.maxdate && Date.now() - Date.parse(d.maxdate) < 30 * 864e5;
+    // 单个 IP 的接口查不到时，至少还有网段攻击榜
+    const [j, l] = await Promise.all([get(`https://isc.sans.edu/api/ip/${ip}?json`).catch(e => { if (v === 6) throw e; return null; }), v === 4 ? list(env, 'dshield') : null]);
+    const d = j?.ip || {}, targets = +d.attacks || 0, fresh = d.maxdate && Date.now() - Date.parse(d.maxdate) < 30 * 864e5;
     const n = v === 4 && num(ip), top = l && l.b.toString('latin1').split('\n').some(r => { const [a, , m] = r.split('\t'); return m && /^\d/.test(a) && inNet(n, `${a}/${m}`); });
     const abuse = targets ? Math.min(1, Math.log10(1 + targets) / 3) * (fresh ? 1 : .4) : 0;
-    return { say: [targets ? `攻击过 ${targets} 个目标，最近一次 ${d.maxdate}` : '没有攻击记录', top && '所在网段在攻击榜前 20'].filter(Boolean).join('，'), abuse, ...(l ? { list: top ? .8 : 0 } : {}) };
+    const rank = top ? '所在网段在攻击榜前 20' : '';
+    if (!j) return { say: `${rank || '所在网段不在攻击榜前 20'}，单个 IP 的记录没查到`, list: top ? .8 : 0, partial: true };
+    return { say: [targets ? `攻击过 ${targets} 个目标，最近一次 ${d.maxdate}` : '没有攻击记录', rank].filter(Boolean).join('，'), abuse, ...(l ? { list: top ? .8 : 0 } : {}) };
   } },
   { id: 'ipsum', name: 'IPsum', list: true, async run({ ip, env }) {
     const l = await list(env, 'ipsum'), e = find(l.b, ip, '\t');

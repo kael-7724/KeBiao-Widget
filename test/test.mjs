@@ -23,6 +23,7 @@ test('score', () => {
   assert.equal(score(clean('residential').filter(x => x.id != 'abuseipdb')).score, 85);
   assert.equal(score(clean('residential').map(x => x.id == 'feodo' ? { ...x, list: .6 } : x)).score, 40);
   const six = score([...clean('residential').filter(x => x.list === undefined), { id: 'ipsum', state: 'skip', v6: true }]); assert.equal(six.score, 100); assert.equal(six.confidence, '低');
+  assert.equal(score(lists.map(x => x.id == 'ipsum' ? { ...x, level: 11, list: 1 } : x)).score, 40);
   const no = score(lists); assert.equal(no.score, null); assert.equal(no.grade, '数据不足');
   // 单调：多一条坏消息，分数不会变高
   const base = clean('residential'); let last = 100;
