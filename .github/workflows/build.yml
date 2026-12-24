@@ -51,13 +51,13 @@ jobs:
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
           TZ=Asia/Shanghai xcrun swiftc -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift Shared/WeekGridView.swift \
-            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Tests/main.swift -o logic-tests
+            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift Tests/main.swift -o logic-tests
           TZ=Asia/Shanghai ./logic-tests
       - name: Render widget previews
         run: |
           xcrun swiftc -parse-as-library -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift \
-            Shared/WeekGridView.swift Shared/AgendaWidgetView.swift Preview/render.swift -o render
+            Shared/WeekGridView.swift Shared/AgendaWidgetView.swift Shared/Nodes.swift Preview/render.swift -o render
           ./render
       - uses: actions/upload-artifact@v4
         with:
@@ -85,7 +85,7 @@ jobs:
           xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/KeBiao.app
           for look in dark light; do
             xcrun simctl ui "$DEV" appearance $look
-            for tab in today week plan study; do
+            for tab in today week plan study nodes; do
               xcrun simctl terminate "$DEV" com.kael.kebiao || true
               xcrun simctl launch "$DEV" com.kael.kebiao -demo -tab $tab -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
               sleep 7

@@ -490,5 +490,6 @@ struct CourseWidgetBundle: WidgetBundle {
         WeekWidget()
         TodayWidget()
         ExamWidget()
+        NodesWidget()
     }
 }

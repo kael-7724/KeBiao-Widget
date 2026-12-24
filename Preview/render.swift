@@ -38,6 +38,12 @@ struct Render {
         save(AgendaWidgetView(timetable: t, now: today, selectedKey: sel).padding(16), 364, 600, "agenda-xl")
         save(AgendaWidgetView(timetable: t, now: today, selectedKey: sel).padding(16), 364, 600, "agenda-xl-light", .light)
         save(AgendaWidgetView(timetable: t, now: today).padding(16), 364, 382, "agenda-large")
+        let nodes = NodeBoard.sample(now: now)
+        save(NodeBoardView(board: nodes, now: now).padding(16), 364, 382, "nodes-large")
+        save(NodeBoardView(board: nodes, now: now).padding(16), 364, 382, "nodes-large-light", .light)
+        save(NodeBoardView(board: nodes, style: .compact, now: now).padding(16), 364, 170, "nodes-medium")
+        save(NodeBoardView(board: nodes, style: .compact, now: now).padding(16), 338, 158, "nodes-medium-light", .light)
+        save(NodeBoardView(board: nodes, now: now.addingTimeInterval(3 * 3600)).padding(16), 364, 600, "nodes-xl-stale")
         var c = t; c.colorful = true
         save(WeekGridView(timetable: c, date: now, periodRange: 1...11, now: now), 364, 600, "xl-colorful")
     }

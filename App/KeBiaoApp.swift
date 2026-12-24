@@ -115,19 +115,20 @@ struct RootView: View {
             WeekView().tabItem { Label("课表", systemImage: "square.grid.3x3") }.tag("week")
             PlanView().tabItem { Label("日程", systemImage: "calendar") }.tag("plan")
             StudyView().tabItem { Label("学业", systemImage: "graduationcap") }.tag("study")
+            NodesView().tabItem { Label("节点", systemImage: "network") }.tag("nodes")
         }
         .overlay(alignment: .bottom) { undoBar }
         .sheet(item: $pending, onDismiss: showNext) { OpsSheet(pending: $0).environmentObject(model) }
         .onOpenURL { url in
-            if ["today", "week", "plan", "study"].contains(url.host ?? "") { tab = url.host! }
+            if ["today", "week", "plan", "study", "nodes"].contains(url.host ?? "") { tab = url.host! }
             else if let p = AdjustCode.parse(url.absoluteString) { offer(PendingOps(payload: p)) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshInbox(); Reminders.reschedule(model.timetable) }
-            if phase != .active { model.flush() }
+            if phase != .active { model.flush(); shareFeed() }
             if phase == .background { InboxClient.scheduleRefresh() }
         }
-        .task { refreshInbox() }
+        .task { refreshInbox(); shareFeed() }
         .modifier(DemoSheet())
         .environment(\.offerOps, OfferOps { offer($0) })
     }
@@ -150,6 +151,12 @@ struct RootView: View {
     }
     private func showNext() {
         if !queue.isEmpty { pending = queue.removeFirst() }
+    }
+
+    /// 口令或地址变了，就告诉节点小组件
+    private func shareFeed() {
+        guard !TimetableModel.demo else { return }
+        if NodeFeed.share(url: InboxClient.baseURL, token: InboxClient.token) { WidgetCenter.shared.reloadTimelines(ofKind: "NodesWidget") }
     }
 
     private func refreshInbox() {

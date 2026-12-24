@@ -119,5 +119,15 @@ check(ics.contains("BEGIN:VCALENDAR") && ics.contains("考试：期末") && ics.
 check(ics.components(separatedBy: "BEGIN:VEVENT").count == ics.components(separatedBy: "END:VEVENT").count, "日历文件结构完整")
 check(ics.components(separatedBy: "\r\n").allSatisfy { $0.utf8.count <= 75 }, "日历文件每行不超长")
 
+// --- 节点（Muse 投来的数据，格式和 worker/relay.js 返回的一致）
+let nd = NodeFeed.parse(#"{"ok":true,"updated":1766649900000,"labels":["延迟","评分"],"units":["ms",""],"rows":[{"no":"3","ips":["203.0.113.3","2001:db8::1"],"place":"日本 东京","a":82.5,"b":null},{"no":"4","ips":["203.0.113.4"],"place":"新加坡","a":76,"b":90}]}"#.data(using: .utf8)!)
+check(nd?.rows.count == 2 && nd?.rows[0].b == nil && nd?.rows[0].ipText == "203.0.113.3 等 2 个", "节点数据能解析，空值和多个 IP 都行")
+check(NodeBoard.number(82.5) == "82.5" && NodeBoard.number(76) == "76" && NodeBoard.number(nil) == "–", "数字显示")
+let nt = nd!.date
+check(!nd!.isStale(at: nt.addingTimeInterval(3700)) && nd!.isStale(at: nt.addingTimeInterval(7300)), "两小时没更新算过时")
+check(NodeFeed.nextCheck(after: nd, now: nt.addingTimeInterval(60)) == nt.addingTimeInterval(3720)
+      && NodeFeed.nextCheck(after: nd, now: nt.addingTimeInterval(9000)) == nt.addingTimeInterval(10800), "小组件在下一份到达后去取，迟到了每半小时看一次")
+check(NodeFeed.parse(#"{"ok":false,"error":"密钥不对"}"#.data(using: .utf8)!) == nil, "出错的返回不会当成数据")
+
 print(failed == 0 ? "全部通过" : "失败 \(failed) 项")
 exit(failed == 0 ? 0 : 1)
