@@ -30,9 +30,11 @@ export async function refresh(env, id) {
   const l = LISTS[id];
   const r = await fetch(l.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
   if (!r.ok) throw new Say(`名单下载失败（${r.status}）`);
-  const body = await r.arrayBuffer(), b = Buffer.from(body);
+  let body = await r.arrayBuffer(), b = Buffer.from(body);
   // 下载到错误页或半截文件时，保留上一份
   if (b.length < l.min || (l.must ? !b.subarray(0, 4000).includes(l.must) : !/^\s*\d+\.\d+\.\d+\.\d+/.test(b.subarray(0, 40).toString()))) throw new Say('名单内容不对');
+  // IPsum 按命中份数从多到少排，只出现在 1 份里的占大头、误报也多，整段截掉
+  if (id === 'ipsum') { const i = b.indexOf('\t1\n'); if (i > 0) { b = b.subarray(0, b.lastIndexOf('\n', i) + 1); body = new Uint8Array(b).buffer; } }
   const at = Date.now();
   await env.KV.put('list:' + id, body, { metadata: { at } });
   return { b, at };
@@ -158,7 +160,7 @@ export const SOURCES = [
   { id: 'ipsum', group: 'list', name: 'IPsum', v4only: true, async run({ ip, env }) {
     const l = await list(env, 'ipsum'), e = find(l.b, ip, '\t');
     const level = e < 0 ? 0 : parseInt(l.b.subarray(e + 1, e + 5).toString(), 10) || 1;
-    return { say: (level ? `出现在 ${level} 份公开黑名单里` : '不在名单里') + l.old, level, list: [0, .2, .4, .6, .75, .85][level] ?? 1 };
+    return { say: (level ? `出现在 ${level} 份公开黑名单里` : '没有同时出现在 2 份以上的公开黑名单里') + l.old, level, list: [0, .2, .4, .6, .75, .85][level] ?? 1 };
   } },
   { id: 'cins', group: 'list', name: 'CINS Army', v4only: true, async run({ ip, env }) {
     const l = await list(env, 'cins'), hit = find(l.b, ip) >= 0;
@@ -166,8 +168,9 @@ export const SOURCES = [
   } },
   { id: 'et', group: 'list', name: 'Emerging Threats', v4only: true, async run({ ip, env }) {
     const l = await list(env, 'et'), n = num(ip);
-    const hit = l.b.toString('latin1').split('\n').find(r => /^\d/.test(r) && inNet(n, r.trim()));
-    return { say: (hit ? `命中 ${hit.trim()}` : '不在名单里') + l.old, list: hit ? .8 : 0 };
+    let hit = find(l.b, ip) >= 0 ? ip : '';
+    if (!hit) for (const m of l.b.toString('latin1').matchAll(/^\d[\d.]+\/\d+/gm)) if (inNet(n, m[0])) { hit = m[0]; break; }
+    return { say: (hit ? `命中 ${hit}` : '不在名单里') + l.old, list: hit ? .8 : 0 };
   } },
   { id: 'feodo', group: 'list', name: 'Feodo Tracker', v4only: true, async run({ ip, env }) {
     const l = await list(env, 'feodo'), d = JSON.parse(l.b.toString()).find(x => x.ip_address === ip), on = d?.status === 'online';

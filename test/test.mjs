@@ -65,5 +65,14 @@ test('新增来源', async () => {
   [r] = await run('dnsbl', { Status: 0, Answer: [{ type: 1, data: '127.0.0.2' }] }); assert(r.list > .9);
   [r] = await run('dnsbl', { Status: 3 }); assert.equal(r.list, 0);
   await assert.rejects(run('dnsbl', { Status: 0, Answer: [{ type: 1, data: '127.255.255.254' }] }), /没有回应/);
+  // IPsum 截断后内容要完整
+  const { refresh } = await import('../src/sources.js'); const old = fetch; let put;
+  globalThis.fetch = async () => new Response('# IPsum\n' + '9.9.9.9\t3\n'.repeat(3e4) + '1.2.3.4\t2\n5.6.7.8\t1\n8.8.4.4\t1\n');
+  await refresh({ KV: { put: async (k, v, o) => { put = [k, Buffer.from(v).toString(), o]; } } }, 'ipsum'); globalThis.fetch = old;
+  assert(put[1].endsWith('9.9.9.9\t3\n1.2.3.4\t2\n')); assert.equal(put[0], 'list:ipsum');
+  const kv = b => ({ env: { KV: { getWithMetadata: async () => ({ value: new TextEncoder().encode(b).buffer, metadata: { at: Date.now() } }) } } });
+  const at = (id, ip, b) => SOURCES.find(s => s.id === id).run({ ip, v: 4, ...kv(b) });
+  assert.equal((await at('ipsum', '1.2.3.4', put[1])).level, 2); assert.equal((await at('ipsum', '1.2.3.40', put[1])).level, 0); assert.equal((await at('ipsum', '2.3.4.4', put[1])).level, 0);
+  assert.equal((await at('et', '5.5.5.9', '# x\n5.5.5.0/24\n6.6.6.6\n')).say, '命中 5.5.5.0/24'); assert.equal((await at('et', '6.6.6.6', '# x\n5.5.5.0/24\n6.6.6.6\n')).list, .8); assert.equal((await at('et', '7.6.6.6', '# x\n5.5.5.0/24\n6.6.6.6\n')).list, 0);
   assert.equal(SOURCES.length, 32); assert.equal(new Set(SOURCES.map(s => s.id)).size, 32); assert(SOURCES.every(s => ['risk', 'list', 'route', 'geo'].includes(s.group)));
 });

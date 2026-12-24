@@ -26,15 +26,14 @@ async function login(req, env, who) {
 }
 
 /* ---------- 查询 ---------- */
-async function one(src, addr, env, ctx, full, fresh, memo) {
+async function one(src, addr, env, full, saved, memo) {
   const base = { id: src.id, name: src.name, group: src.group }, key = full && src.key ? env[src.key] : '';
   if (addr.v === 6 && src.v4only) return { ...base, state: 'skip', v6: true, say: '只有 IPv4 数据' };
   if (src.key && !key && !src.keyless) return env[src.key] ? { ...base, state: 'locked', say: '登录后可用' } : { ...base, state: 'nokey', say: '还没填 key' };
-  const ck = src.ttl && new Request(`https://ipcheck.internal/v4/${src.id}/${key ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
-  if (ck && !fresh) { const hit = await caches.default.match(ck); if (hit) return { ...await hit.json(), cached: true }; }
+  const old = saved[src.id]; if (old && old.exp > Date.now() && old.keyed === !!key) return old.r;
   try {
     const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env, memo }) };
-    if (ck) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
+    if (src.ttl) { saved[src.id] = { r, keyed: !!key, exp: Date.now() + src.ttl * 36e5 }; saved.dirty = true; }
     return r;
   } catch (e) {
     // 不外传原始报错：里面可能有带 key 的网址
@@ -65,12 +64,16 @@ export default {
     if (!addr) return json({ error: '这不是有效的 IP 地址' }, 400);
     if (isPrivate(addr)) return json({ error: '这是内网或保留地址，没有纯净度可查' }, 400);
     if (!full && env.CHECK_RL && !(await env.CHECK_RL.limit({ key: who })).success) return json({ error: '查得太频繁，一分钟后再来' }, 429);
+    // 一个 IP 的结果存成一份，每家按各自的时限过期
+    const ck = new Request(`https://ipcheck.internal/v5/${full ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
+    const saved = full && u.searchParams.has('fresh') ? {} : await caches.default.match(ck).then(r => r ? r.json() : {});
     const m = {}, memo = (k, f) => m[k] ||= f();   // 同一次查询里共用的请求只发一遍
-    const rs = await Promise.all(SOURCES.map(s => one(s, addr, env, ctx, full, full && u.searchParams.has('fresh'), memo)));
+    const rs = await Promise.all(SOURCES.map(s => one(s, addr, env, full, saved, memo)));
+    if (saved.dirty) { delete saved.dirty; ctx.waitUntil(caches.default.put(ck, Response.json(saved, { headers: { 'Cache-Control': 'public, max-age=86400' } }))); }
     const sc = score(rs);
     return json({ ip: addr.ip, at: Date.now(), login: full, ...sc, profile: profile(rs, sc.cc), sources: rs.map(({ info, ...r }) => r) });
   },
-  async scheduled(_, env) {
+  async scheduled(_, env) {   // 每 3 小时更新名单
     const r = await Promise.allSettled(Object.keys(LISTS).map(id => refresh(env, id)));
     r.forEach((x, i) => x.status === 'rejected' && console.error('list', Object.keys(LISTS)[i], x.reason?.message));
   },
