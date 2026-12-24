@@ -35,6 +35,9 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/KeBiao.app Payload/
           ls Payload/KeBiao.app/PlugIns
           test -f Payload/KeBiao.app/SyncScript.js && test -f Payload/KeBiao.app/RoomScript.js
+          for p in Payload/KeBiao.app Payload/KeBiao.app/PlugIns/CourseWidget.appex; do
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $p/Info.plist)" = "$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)"
+          done
           zip -qry KeBiao.ipa Payload
           ls -lh KeBiao.ipa
       - uses: actions/upload-artifact@v4
