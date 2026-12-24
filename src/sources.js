@@ -1,4 +1,5 @@
 import { num, inNet, big, inNet6 } from './ip.js';
+import { ZH, EN, NAME } from './names.js';
 const UA = 'ipcheck/1.0 (+https://kkpcenluv.fun; kael@kkpcenluv.fun)';
 const pct = n => Math.max(0, Math.min(1, n / 100));
 class Say extends Error {}                       // 可以直接给人看的错误
@@ -56,12 +57,8 @@ function find(b, ip, ends = '\r\n\t ') {
    run 返回：say 说明；anon 匿名程度 0–1 与 kind；abuse 滥用程度 0–1；list 名单权重 0–1；net 类型；cc 国家；info 基本资料 */
 const KIND = { tor: 1, proxy: 1, any: .9, vpn: .8, relay: .5 };
 const NET = { isp: 'residential', hosting: 'hosting', cdn: 'hosting', business: 'business', banking: 'business', government: 'business', education: 'education', edu: 'education' };
-// 国家名 → 国家码（只认得标准叫法，认不出就不参与比对；跳过东德 DD 这类废弃代码）
-const maps = {};
-function ccOf(name, lang) {
-  if (!maps[lang]) { const d = new Intl.DisplayNames([lang], { type: 'region' }), m = maps[lang] = {}; for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) { const c = String.fromCharCode(a, b), n = d.of(c); if (n !== c && Intl.getCanonicalLocales('und-' + c)[0] === 'und-' + c) m[n] ??= c; } Object.assign(m, { 香港: 'HK', 澳门: 'MO', 台湾: 'TW' }); }
-  return maps[lang][name];
-}
+// 国家名 → 国家码：认不出就不参与比对
+const ccOf = (name, lang) => (lang === 'en' ? EN : ZH)[name];
 // 港澳台按通行的地区码和名称显示
 function region(a) { a = a.filter((x, i) => x && !(i && /^[臺台][灣湾]/.test(x)  && /^(台湾|臺灣)/.test(a[0]))); const k = a[0] === '中国' && /^(台湾|香港|澳门)/.exec(a[1] || '')?.[0]; return k ? [k, ...a.slice(2)] : a; }
 const anon = (kind, conf = 1) => kind ? { kind, anon: KIND[kind] * conf } : { anon: 0 };
@@ -83,7 +80,7 @@ async function country({ ip, v, env }, dir) {
   const cc = String.fromCharCode(...new Uint8Array(a, 4 + c * (v === 4 ? 4 : 8) + lo * 2, 2));
   return /^[A-Z]{2}$/.test(cc) ? cc : undefined;
 }
-const zhName = cc => ({ HK: '香港', MO: '澳门', TW: '台湾' })[cc] || new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of(cc);
+const zhName = cc => NAME[cc] || cc;
 
 export const SOURCES = [
   { id: 'proxycheck', group: 'risk', name: 'ProxyCheck.io', key: 'PROXYCHECK_KEY', keyless: true, ttl: 6, async run({ ip, key }) {

@@ -6,8 +6,8 @@ export function parse(raw) {
   if (!v || s.includes('%')) return null;
   return { v, ip: v === 4 ? s : new URL(`http://[${s}]/`).hostname.slice(1, -1) };
 }
-export const num = ip => ip.split('.').reduce((a, b) => a * 256 + +b, 0);
-export const inNet = (n, cidr) => { const [a, b = 32] = cidr.split('/'); const size = 2 ** (32 - b); return Math.floor(n / size) === Math.floor(num(a) / size); };
+export const num = ip => { let n = 0, p = 0; for (let i = 0; i < ip.length; i++) { const c = ip.charCodeAt(i); if (c === 46) { n = n * 256 + p; p = 0; } else p = p * 10 + c - 48; } return n * 256 + p; };
+export const inNet = (n, cidr) => { const i = cidr.indexOf('/'), size = i < 0 ? 1 : 2 ** (32 - cidr.slice(i + 1)); return Math.floor(n / size) === Math.floor(num(i < 0 ? cidr : cidr.slice(0, i)) / size); };
 const V4 = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/3'];
 // IPv6 只有 2000::/3 是公网，2001:db8::/32 是文档用
 export const isPrivate = ({ v, ip }) => v === 4 ? V4.some(c => inNet(num(ip), c)) : !/^[23][0-9a-f]{3}:/.test(ip) || /^2001:db8:/.test(ip);
