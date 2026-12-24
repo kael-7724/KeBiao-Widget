@@ -4,6 +4,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = (t, a, x) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; return e; };
 // 去哪里拿 key，填到哪个变量
 const KEYS = {
+  proxycheck: ['PROXYCHECK_KEY', 'https://proxycheck.io/dashboard'], ip2proxy: ['IP2LOCATION_KEY', 'https://www.ip2location.io/sign-up'],
   abuseipdb: ['ABUSEIPDB_KEY', 'https://www.abuseipdb.com/register'], ipqs: ['IPQS_KEY', 'https://www.ipqualityscore.com/create-account'],
   ipregistry: ['IPREGISTRY_KEY', 'https://dashboard.ipregistry.co/signup'], urlhaus: ['ABUSECH_KEY', 'https://auth.abuse.ch/'],
   ipdata: ['IPDATA_KEY', 'https://ipdata.co/sign-up.html'], spur: ['SPUR_TOKEN', 'https://spur.us/pricing'],
@@ -42,7 +43,7 @@ function trace(d, state) {
 
 function show(d) {
   last = d; $('#result').hidden = false; trace(d, 'go');
-  const why = d.score == null ? '能用的来源太少，这次不打分。过一会儿再查，或者先接上更多来源。'
+  const why = d.score == null ? '能用的来源太少，这次不打分。先把下面几家接上，再查就有分了。'
     : d.cap ? `按扣分算是 ${d.raw} 分，但因为「${d.cap.why}」，最高只能给 ${d.cap.n} 分。`
     : d.score >= 90 ? '几乎没有扣分，各家都觉得它没问题。' : '';
   $('#verdict').textContent = `${why}可信度${d.confidence}，${d.total} 个来源里有 ${d.used} 个给了结果。`;

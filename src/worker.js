@@ -34,11 +34,13 @@ async function one(src, addr, env, ctx, full, fresh) {
   if (ck && !fresh) { const hit = await caches.default.match(ck); if (hit) return { ...await hit.json(), cached: true }; }
   try {
     const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env }) };
-    if (ck && !r.partial) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
+    if (ck) ctx.waitUntil(caches.default.put(ck, Response.json(r, { headers: { 'Cache-Control': `public, max-age=${src.ttl * 3600}` } })));
     return r;
   } catch (e) {
     // 不外传原始报错：里面可能有带 key 的网址
     if (!(e instanceof Say) && e.name !== 'TimeoutError') console.error(src.id, e.name);
+    // 没有自己的 key 时走的是共用额度，经常被别人用完
+    if (src.keyless && !key) return { ...base, state: src.key in env && env[src.key] ? 'locked' : 'nokey', say: '共用的免费额度用完了' };
     return { ...base, state: 'error', say: e instanceof Say ? e.message : e.name === 'TimeoutError' ? '对方超时没回应' : '连接失败' };
   }
 }

@@ -121,15 +121,11 @@ export const SOURCES = [
       net: /Data Center|Content Delivery/.test(u) ? 'hosting' : /Mobile/.test(u) ? 'mobile' : /Fixed Line/.test(u) ? 'residential' : /University|School|Library/.test(u) ? 'education' : /Commercial|Organization|Government|Military/.test(u) ? 'business' : undefined,
       cc: d.countryCode, info: { org: d.isp, host: d.hostnames?.[0] } };
   } },
-  { id: 'dshield', name: 'SANS DShield', ttl: 6, async run({ ip, v, env }) {
-    // 单个 IP 的接口查不到时，至少还有网段攻击榜
-    const [j, l] = await Promise.all([get(`https://isc.sans.edu/api/ip/${ip}?json`).catch(e => { if (v === 6) throw e; return null; }), v === 4 ? list(env, 'dshield') : null]);
-    const d = j?.ip || {}, targets = +d.attacks || 0, fresh = d.maxdate && Date.now() - Date.parse(d.maxdate) < 30 * 864e5;
-    const n = v === 4 && num(ip), top = l && l.b.toString('latin1').split('\n').some(r => { const [a, , m] = r.split('\t'); return m && /^\d/.test(a) && inNet(n, `${a}/${m}`); });
-    const abuse = targets ? Math.min(1, Math.log10(1 + targets) / 3) * (fresh ? 1 : .4) : 0;
-    const rank = top ? '所在网段在攻击榜前 20' : '';
-    if (!j) return { say: `${rank || '所在网段不在攻击榜前 20'}，单个 IP 的记录没查到`, list: top ? .8 : 0, partial: true };
-    return { say: [targets ? `攻击过 ${targets} 个目标，最近一次 ${d.maxdate}` : '没有攻击记录', rank].filter(Boolean).join('，'), abuse, ...(l ? { list: top ? .8 : 0 } : {}) };
+  // isc.sans.edu 的单 IP 接口不允许从 Cloudflare 访问，所以只用它公开下载的攻击榜
+  { id: 'dshield', name: 'SANS DShield', list: true, async run({ ip, env }) {
+    const l = await list(env, 'dshield'), n = num(ip);
+    const top = l.b.toString('latin1').split('\n').some(r => { const [a, , m] = r.split('\t'); return m && /^\d/.test(a) && inNet(n, `${a}/${m}`); });
+    return { say: (top ? '所在网段在近三天攻击榜前 20' : '所在网段不在攻击榜') + l.old, list: top ? .8 : 0 };
   } },
   { id: 'ipsum', name: 'IPsum', list: true, async run({ ip, env }) {
     const l = await list(env, 'ipsum'), e = find(l.b, ip, '\t');
