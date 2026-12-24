@@ -2,7 +2,9 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
-    @State private var password = "", trouble = "", busy = false
+    @State private var password = ""
+    @State private var trouble = ""
+    @State private var busy = false
     private static let worker = URL(string: "https://dash.cloudflare.com/?to=/:account/workers/services/view/ipcheck/production/settings")!
     private static let keys: [(id: String, name: String, key: String, url: String)] = [
         ("abuseipdb", "AbuseIPDB", "ABUSEIPDB_KEY", "https://www.abuseipdb.com/register"), ("proxycheck", "ProxyCheck.io", "PROXYCHECK_KEY", "https://proxycheck.io/dashboard"),

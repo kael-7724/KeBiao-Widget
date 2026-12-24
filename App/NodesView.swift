@@ -70,7 +70,10 @@ private struct SubCard: View {
 private struct AddSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var url = "", name = "", trouble = "", busy = false
+    @State private var url = ""
+    @State private var name = ""
+    @State private var trouble = ""
+    @State private var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { Text("导入订阅").font(.title2.bold()); Spacer(); RoundButton(icon: "doc.on.clipboard", label: "粘贴", plain: true) { url = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? url } }
