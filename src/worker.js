@@ -30,7 +30,7 @@ async function one(src, addr, env, ctx, full, fresh, memo) {
   const base = { id: src.id, name: src.name, group: src.group }, key = full && src.key ? env[src.key] : '';
   if (addr.v === 6 && src.v4only) return { ...base, state: 'skip', v6: true, say: '只有 IPv4 数据' };
   if (src.key && !key && !src.keyless) return env[src.key] ? { ...base, state: 'locked', say: '登录后可用' } : { ...base, state: 'nokey', say: '还没填 key' };
-  const ck = src.ttl && new Request(`https://ipcheck.internal/v3/${src.id}/${key ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
+  const ck = src.ttl && new Request(`https://ipcheck.internal/v4/${src.id}/${key ? 'k' : 'f'}/${encodeURIComponent(addr.ip)}`);
   if (ck && !fresh) { const hit = await caches.default.match(ck); if (hit) return { ...await hit.json(), cached: true }; }
   try {
     const r = { ...base, state: 'ok', ...await src.run({ ...addr, key, env, memo }) };
@@ -48,7 +48,7 @@ function profile(rs, cc) {
   const by = Object.fromEntries(rs.filter(r => r.info).map(r => [r.id, r])), pick = (k, ids) => ids.map(x => by[x]?.info[k]).find(Boolean) || '';
   const all = ['ripestat', 'ipregistry', 'proxycheck', 'ip2location', 'ipinfo', 'ipapi', 'ipguide', 'ipwhois', 'ipqs', 'ipdata', 'spur', 'abuseipdb', 'maxmind', 'ipapiis'];
   // 位置只取跟多数家国家一致的来源，优先中文、优先写得细的
-  const same = ['maxmind', 'ipapi', 'bilibili', 'ip2region', 'ipregistry', 'proxycheck', 'ip2location', 'ipqs', 'ipdata'].map(x => by[x]).filter(r => r && (!cc || r.cc === cc)).map(r => r.info.zh || r.info.place || []);
+  const same = ['maxmind', 'ipapi', 'bilibili', 'ip2region', 'ipregistry', 'proxycheck', 'ip2location', 'ipqs', 'ipdata', 'ipinfo'].map(x => by[x]).filter(r => r && (!cc || r.cc === cc)).map(r => r.info.zh || r.info.place || []);
   const place = same.map(a => [...new Set(a.filter(Boolean))]).filter(a => a.length).sort((a, b) => b.length - a.length)[0] || [];
   return { place: place.join(' '), org: pick('org', ['proxycheck', ...all]), asn: pick('asn', all), host: pick('host', all), prefix: pick('prefix', ['ripestat', 'ipguide']) };
 }

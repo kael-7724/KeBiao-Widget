@@ -76,6 +76,7 @@ th,td{text-align:left;vertical-align:top;padding:8px 20px 8px 0;border-bottom:1p
 th{color:var(--soft);font-weight:400;white-space:nowrap}
 td:first-child{font-weight:900;white-space:nowrap}
 
+footer{margin-top:40px;color:var(--soft);font-size:15px}
 dialog{border:0;padding:28px;width:min(360px,calc(100vw - 48px));background:var(--paper);color:var(--text)}
 dialog::backdrop{background:#0d1020b0}
 #pw{display:block;width:100%;margin-top:8px;padding:10px 12px;border:0;border-radius:0;background:var(--cell);min-height:48px}

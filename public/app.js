@@ -44,6 +44,14 @@ function trace(d, state) {
   const h = big.offsetHeight / 2; big.style.top = Math.max(h, Math.min(H - h, d.score == null ? H / 2 : y(d.score) + 14)) + 'px';
 }
 
+// 这两家不给 Cloudflare 查：ipwho.is 改由浏览器自己问，B 站给个链接自己打开看
+async function rescue(s, t, ip) {
+  if (s.id === 'bilibili') { const a = el('a', '自己打开看'); a.href = `https://api.live.bilibili.com/ip_service/v1/ip_service/get_ip_addr?ip=${encodeURIComponent(ip)}`; a.target = '_blank'; a.rel = 'noreferrer'; t.append('，', a); }
+  if (s.id !== 'ipwhois') return;
+  const j = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`).then(r => r.json()).catch(() => null);
+  if (j?.success) { t.textContent = [j.country, j.region, j.city].filter(Boolean).join(' ') + '（你的浏览器直接查的，不计分）'; t.parentNode.className = ''; }
+}
+
 function show(d) {
   last = d; $('#result').hidden = false; trace(d, 'go');
   const why = d.score == null ? '能用的来源太少，这次不打分。先把下面几家接上，再查就有分了。'
@@ -56,7 +64,7 @@ function show(d) {
   const off = d.sources.filter(s => s.state === 'nokey' || s.state === 'locked');
   $('#sources').replaceChildren(...[['risk', '代理与信誉'], ['list', '黑名单'], ['route', '路由与注册'], ['geo', '归属地']].flatMap(([g, title]) => {
     const l = d.sources.filter(s => s.group === g && !off.includes(s)); if (!l.length) return [];
-    const u = el('ul'); u.append(...l.map(s => { const r = el('li', null, s.state === 'ok' ? '' : 'dim'); r.append(el('b', s.name), el('span', s.say)); return r; }));
+    const u = el('ul'); u.append(...l.map(s => { const r = el('li', null, s.state === 'ok' ? '' : 'dim'); const t = el('span', s.say); r.append(el('b', s.name), t); if (s.state === 'error') rescue(s, t, d.ip); return r; }));
     const x = el('section'); x.append(el('h3', title), u); return [x];
   }));
   const o = $('#off'); o.replaceChildren();

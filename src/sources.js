@@ -72,6 +72,19 @@ const route = c => c.memo('route', async () => { const { data: n } = await get(`
 const words = (...a) => [...new Set(a)].filter(Boolean).join(' ') || '没有收录';
 const DNSBL = { 'bl.spamcop.net': 'SpamCop', 'dnsbl.dronebl.org': 'DroneBL', 'psbl.surriel.com': 'PSBL', 'bl.blocklist.de': 'blocklist.de', 'bl.mailspike.net': 'Mailspike', 'dnsbl-1.uceprotect.net': 'UCEPROTECT' };
 
+// 离线国家库，按 IP 开头切成小文件，见 tools/build_cc.py
+async function country({ ip, v, env }, dir) {
+  const n = v === 4 ? num(ip) : big(ip) >> 64n, r = await env.ASSETS.fetch(`https://assets.local/${dir}/${v === 4 ? `4-${n >>> 24}` : `6-${(n >> 48n).toString(16)}`}.bin`);
+  if (r.status === 404) return;
+  if (!r.ok) throw new Say('归属地文件读取失败');
+  const a = await r.arrayBuffer(), c = new DataView(a).getUint32(0, true), h = new Uint32Array(a, 4, c), l = v === 6 && new Uint32Array(a, 4 + c * 4, c);
+  const at = i => v === 4 ? h[i] : BigInt(h[i]) << 32n | BigInt(l[i]);
+  let lo = 0, hi = c - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (at(m) <= n) lo = m; else hi = m - 1; }
+  const cc = String.fromCharCode(...new Uint8Array(a, 4 + c * (v === 4 ? 4 : 8) + lo * 2, 2));
+  return /^[A-Z]{2}$/.test(cc) ? cc : undefined;
+}
+const zhName = cc => ({ HK: '香港', MO: '澳门', TW: '台湾' })[cc] || new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of(cc);
+
 export const SOURCES = [
   { id: 'proxycheck', group: 'risk', name: 'ProxyCheck.io', key: 'PROXYCHECK_KEY', keyless: true, ttl: 6, async run({ ip, key }) {
     const j = await get(`https://proxycheck.io/v3/${ip}${key ? `?key=${encodeURIComponent(key)}` : ''}`, { keyed: !!key });
@@ -186,14 +199,12 @@ export const SOURCES = [
     const v = d?.visibility?.[c.v === 4 ? 'v4' : 'v6'], seen = v?.total_ris_peers ? v.ris_peers_seeing / v.total_ris_peers : undefined;
     return { say: `${prefix} 由 AS${as} 广播${seen === undefined ? '' : `，${Math.round(seen * 100)}% 的观测点能看到`}`, seen, info: { asn: 'AS' + as, prefix } };
   } },
+  // 五大注册局每天公布的分配表，经 RIPEstat 查询
   { id: 'rir', group: 'route', name: 'RIR', ttl: 24, async run({ ip }) {
-    const j = await get(`https://rdap.arin.net/registry/ip/${encodeURIComponent(ip)}`, { headers: { Accept: 'application/rdap+json' } });
-    const who = ['arin', 'ripe', 'apnic', 'lacnic', 'afrinic'].find(x => (j.port43 || JSON.stringify(j.links || '')).includes(x)) || '';
-    // ARIN 不给国家字段，从登记地址的最后一行认
-    const adr = JSON.stringify(j.entities || '').match(/(United States|Canada)"/)?.[1];
-    const reg = /^[A-Z]{2}$/.test(j.country) && j.country !== 'EU' ? j.country : { 'United States': 'US', Canada: 'CA' }[adr];
-    const day = j.events?.find(e => e.eventAction === 'registration')?.eventDate?.slice(0, 10);
-    return { say: `${who.toUpperCase()} 登记给 ${j.name || '未知'}${reg ? `，国家 ${reg}` : ''}${day ? `，${day} 登记` : ''}`.trim(), reg };
+    const q = x => get(`${RIPE}${x}/data.json?${APP}${encodeURIComponent(ip)}`).then(j => j.data), [c, w] = await Promise.all([q('rir-stats-country'), q('rir').catch(() => null)]);
+    const l = c?.located_resources?.[0], reg = /^[A-Z]{2}$/.test(l?.location) && l.location !== 'EU' ? l.location : undefined;
+    if (!l) return { say: '没有查到分配记录' };
+    return { say: `${l.resource} 由 ${w?.rirs?.[0]?.rir || '注册局'} 分配${reg ? `，登记国家 ${reg}` : ''}`, reg };
   } },
   { id: 'radar', group: 'route', name: 'Cloudflare Radar', key: 'RADAR_TOKEN', ttl: 24, async run({ ip, key }) {
     const h = { keyed: true, headers: { Authorization: 'Bearer ' + key } }, R = 'https://api.cloudflare.com/client/v4/radar/';
@@ -210,25 +221,12 @@ export const SOURCES = [
     const n = x => x?.names?.['zh-CN'] || x?.names?.en, place = region([n(j.country), n(j.subdivisions?.[0]), n(j.city)]);
     return { say: words(...place), cc: j.country?.iso_code, info: { zh: place, asn: j.traits?.autonomous_system_number && 'AS' + j.traits.autonomous_system_number, org: j.traits?.autonomous_system_organization } };
   } },
-  { id: 'dbip', group: 'geo', name: 'DB-IP', ttl: 24, async run({ ip }) {
-    const j = await get(`https://api.db-ip.com/v2/free/${encodeURIComponent(ip)}`);
-    if (!j.countryCode) throw new Say(/limit|quota|exceed/i.test(j.error || '') ? '共用的免费额度用完了' : '没有返回结果');
-    return { say: words(j.countryName, j.stateProv, j.city), cc: /^[A-Z]{2}$/.test(j.countryCode) && j.countryCode !== 'ZZ' ? j.countryCode : undefined };
-  } },
-  { id: 'iplocdb', group: 'geo', name: 'ip-location-db', async run({ ip, v, env }) {
-    const n = v === 4 ? num(ip) : big(ip) >> 64n, r = await env.ASSETS.fetch(`https://assets.local/cc/${v === 4 ? `4-${n >>> 24}` : `6-${(n >> 48n).toString(16)}`}.bin`);
-    if (r.status === 404) return { say: '没有收录' };
-    if (!r.ok) throw new Say('归属地文件读取失败');
-    const a = await r.arrayBuffer(), c = new DataView(a).getUint32(0, true), h = new Uint32Array(a, 4, c), l = v === 6 && new Uint32Array(a, 4 + c * 4, c);
-    const at = i => v === 4 ? h[i] : BigInt(h[i]) << 32n | BigInt(l[i]);
-    let lo = 0, hi = c - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (at(m) <= n) lo = m; else hi = m - 1; }
-    const p = 4 + c * (v === 4 ? 4 : 8) + lo * 2, cc = String.fromCharCode(...new Uint8Array(a, p, 2));
-    return /^[A-Z]{2}$/.test(cc) ? { say: `登记国家 ${cc}`, reg: cc } : { say: '没有收录' };
-  } },
+  { id: 'dbip', group: 'geo', name: 'DB-IP', async run(c) { const cc = await country(c, 'dbip'); return { say: cc ? words(cc, zhName(cc)) : '没有收录', cc }; } },
+  { id: 'iplocdb', group: 'geo', name: 'ip-location-db', async run(c) { const reg = await country(c, 'cc'); return { say: reg ? `登记国家 ${reg}` : '没有收录', reg }; } },
   { id: 'ipinfo', group: 'geo', name: 'IPinfo', key: 'IPINFO_TOKEN', keyless: true, ttl: 24, async run({ ip, key }) {
     const j = await get(key ? `https://api.ipinfo.io/lite/${encodeURIComponent(ip)}` : `https://ipinfo.io/${encodeURIComponent(ip)}/json`, key ? { keyed: true, headers: { Authorization: 'Bearer ' + key } } : {});
     const cc = j.country_code || j.country, [as, ...org] = (j.org || '').split(' ');
-    return { say: key ? words(j.country, j.as_name) : words(cc, j.region, j.city), cc: /^[A-Z]{2}$/.test(cc) ? cc : undefined, info: { asn: j.asn || as, org: j.as_name || org.join(' '), host: j.hostname } };
+    return { say: key ? words(j.country, j.as_name) : words(cc, j.region, j.city), cc: /^[A-Z]{2}$/.test(cc) ? cc : undefined, info: { place: /^[A-Z]{2}$/.test(cc) ? [zhName(cc), j.region, j.city] : [], asn: j.asn || as, org: j.as_name || org.join(' '), host: j.hostname } };
   } },
   { id: 'ipwhois', group: 'geo', name: 'ipwho.is', ttl: 24, async run({ ip }) {
     const j = await get(`https://ipwho.is/${encodeURIComponent(ip)}`); if (!j.success) throw new Say(/limit/i.test(j.message || '') ? '共用的免费额度用完了' : '没有返回结果');
@@ -280,7 +278,7 @@ export const SOURCES = [
     return { say: hit.length ? `${ok} 个列表里命中 ${hit.length} 个：${hit.join('、')}` : `${ok} 个列表都没有它`, list: 1 - .65 ** hit.length };
   } },
   { id: 'bilibili', group: 'geo', name: 'Bilibili', ttl: 24, async run({ ip }) {
-    const { data: d } = await get(`https://api.live.bilibili.com/ip_service/v1/ip_service/get_ip_addr?ip=${encodeURIComponent(ip)}`);
+    const { data: d } = await get(`https://api.live.bilibili.com/ip_service/v1/ip_service/get_ip_addr?ip=${encodeURIComponent(ip)}`).catch(e => { throw e.message?.includes('412') ? new Say('B 站不允许从 Cloudflare 查询') : e; });
     if (!d?.country) throw new Say('没有返回结果');
     const zh = region([d.country, d.province !== d.country && d.province, d.city]), cc = ccOf(zh[0], 'zh-CN');
     return { say: words(...zh), cc, info: cc ? { zh } : {} };
