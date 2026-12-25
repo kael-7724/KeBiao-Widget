@@ -35,6 +35,8 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/KeBiao.app Payload/
           ls Payload/KeBiao.app/PlugIns
           test -f Payload/KeBiao.app/SyncScript.js && test -f Payload/KeBiao.app/RoomScript.js && test -f Payload/KeBiao.app/LoginScript.js
+          grep -q CheckJWIntent Payload/KeBiao.app/Metadata.appintents/extract.actionsdata
+          grep -q RefreshNodesIntent Payload/KeBiao.app/Metadata.appintents/extract.actionsdata
           for p in Payload/KeBiao.app Payload/KeBiao.app/PlugIns/CourseWidget.appex; do
             test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $p/Info.plist)" = "$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)"
           done
@@ -94,7 +96,7 @@ jobs:
               sleep 7
               xcrun simctl io "$DEV" screenshot "app-$tab-$look.png"
             done
-            for page in detail sync ops settings editor rules login; do
+            for page in detail sync ops settings editor rules login reminders shortcut; do
               xcrun simctl terminate "$DEV" com.kael.kebiao || true
               xcrun simctl launch "$DEV" com.kael.kebiao -demo -page $page -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
               sleep 6

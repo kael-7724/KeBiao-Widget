@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 
 struct NodesEntry: TimelineEntry { let date: Date; let board: NodeBoard?; let message: String }
 
@@ -31,11 +32,24 @@ struct NodesWidgetView: View {
     let entry: NodesEntry
     var body: some View {
         Group {
-            if let b = entry.board { NodeBoardView(board: b, style: family == .systemMedium ? .compact : .list, now: entry.date) }
+            if let b = entry.board { NodeBoardView(board: b, style: family == .systemMedium ? .compact : .list, now: entry.date, refresh: AnyView(RefreshButton())) }
             else { NodeEmptyView(text: entry.message) }
         }
         .containerBackground(for: .widget) { CardBackground() }
         .widgetURL(URL(string: "kebiao://nodes"))
+    }
+}
+
+/// 点一下马上取最新的。图标小，但可点范围比图标大
+private struct RefreshButton: View {
+    var body: some View {
+        Button(intent: RefreshNodesIntent()) {
+            Image(systemName: "arrow.clockwise").font(.system(size: 10.5, weight: .bold)).opacity(0.6)
+                .padding(10).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(-10)
+        .accessibilityLabel("刷新")
     }
 }
 

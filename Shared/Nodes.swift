@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// Muse 每小时投来的一份节点数据
 struct NodeBoard: Codable, Equatable {
@@ -97,6 +98,15 @@ enum NodeFeed {
         return board
     }
 
+    /// 取最新的并刷新小组件，返回一句结果；没取到就说明原因，不抛错
+    static func refresh() async -> String {
+        do {
+            let b = try await fetch()
+            WidgetCenter.shared.reloadTimelines(ofKind: "NodesWidget")
+            return "\(b.rows.count) 组，" + b.updatedText(at: Date())
+        } catch { return error.localizedDescription }
+    }
+
     /// 小组件下次什么时候来取：下一份预计到达后两分钟；已经迟到就半小时后再看
     static func nextCheck(after board: NodeBoard?, now: Date = Date()) -> Date {
         guard let board else { return now.addingTimeInterval(1800) }
@@ -112,6 +122,8 @@ struct NodeBoardView: View {
     let board: NodeBoard
     var style: Style = .list
     var now: Date = Date()
+    /// 小组件里放刷新按钮
+    var refresh: AnyView? = nil
 
     @Environment(\.colorScheme) private var scheme
     private var th: Theme { Theme(scheme) }
@@ -134,6 +146,7 @@ struct NodeBoardView: View {
                 .font(.system(size: 10.5, weight: stale ? .bold : .medium).monospacedDigit())
                 .foregroundStyle(th.fg.opacity(stale ? 0.9 : 0.45))
                 .lineLimit(1)
+            if let refresh { refresh.padding(.leading, 5) }
             Spacer(minLength: 4)
             if style == .list {
                 ForEach(0..<2, id: \.self) { i in

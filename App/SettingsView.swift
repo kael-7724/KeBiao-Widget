@@ -255,6 +255,7 @@ struct ReminderSettings: View {
                     }
                     .disabled(checking)
                 }
+                NavigationLink("准点检查（用快捷指令）") { ShortcutGuide() }
             } footer: {
                 Text("大约每半天看一次新成绩、调课通知、考试和课表变动，具体时间由系统决定。"
                      + (JWCheck.base == nil ? "先从教务同步一次才会开始。" : (jwStatus.isEmpty ? "" : "\n上次：" + (JWCheck.last.map { $0.cnDay + " " + $0.formatted(date: .omitted, time: .shortened) + "，" } ?? "") + jwStatus)))
