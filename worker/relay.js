@@ -63,7 +63,7 @@ async function route(req, env, url) {
     return json({ ok: true, ...board });
   }
 
-  await authorize(req, env.RELAY_WRITE_TOKEN, "RELAY_WRITE_TOKEN", 24);
+  await authorize(req, writeToken(env).value, "RELAY_WRITE_TOKEN", 24);
   let body;
   try { body = JSON.parse(await readBody(req)); } catch (e) { if (e instanceof Refuse) throw e; throw new Refuse(400, "请求内容不是合法的 JSON"); }
   const board = clean(body);
@@ -102,6 +102,20 @@ function num(v, label) {
   return n;
 }
 
+/** 找 Muse 的密钥。名字大小写不同、前后多了空格也认；找不到时说出最可能的原因（绝不显示值，也不显示像密钥的名字） */
+function writeToken(env) {
+  const vars = Object.keys(env).filter(k => typeof env[k] === "string");
+  const key = vars.find(k => k.trim().toUpperCase().replace(/-/g, "_") === "RELAY_WRITE_TOKEN");
+  if (key) {
+    const value = env[key].trim();
+    return value.length >= 24 ? { value, why: "" } : { value: "", why: value ? `找到了，但只有 ${value.length} 位，至少要 24 位` : "名字有了，但值是空的" };
+  }
+  if (vars.some(k => /^[0-9a-f]{64}$/i.test(k.trim()))) return { value: "", why: "密钥填到「名字」那一栏了，请删掉，重新生成一把" };
+  const near = vars.find(k => /^[a-z_ -]{1,40}$/i.test(k) && /relay|write/i.test(k));
+  if (near) return { value: "", why: `找到一个名字相近的「${near}」，请改成 RELAY_WRITE_TOKEN` };
+  return { value: "", why: "这个 Worker 里没有叫这个名字的变量。请检查是不是加在 kebiao-inbox 里、是不是加到了 Build（构建）里的变量、最后有没有点 Deploy" };
+}
+
 async function authorize(req, expected, label, min) {
   if (!expected || expected.trim().length < min) throw new Refuse(503, `还没有设置 ${label}` + (min > 1 ? `（至少 ${min} 位）` : ""));
   const given = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
@@ -131,7 +145,7 @@ function json(o, status = 200) {
 // ---------- 说明页：看配置好了没有、生成密钥、复制给 Muse 的话 ----------
 
 function page(env) {
-  const ok = t => Boolean(t && t.length >= 24);
+  const { value, why } = writeToken(env);
   const row = (label, use, good) => `<li><b>${good ? "✓" : "○"}</b><span><code>${label}</code><br>${use}</span><em>${good ? "已设置" : "未设置"}</em></li>`;
   const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Muse 投递站</title><style>
@@ -144,7 +158,7 @@ input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12
 button{font:600 15px/1 inherit;font-family:inherit;padding:13px 18px;border-radius:99px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;margin:8px 8px 0 0}button.b{background:transparent;color:var(--ink)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}</style><main>
 <h1>Muse 投递站</h1><p>Muse 每小时把节点数据投进来，课表 App 和小组件显示最新的一份。</p>
-<h2>密钥</h2><ul>${row("RELAY_WRITE_TOKEN", "给 Muse，只能投，看不到你的课表", ok(env.RELAY_WRITE_TOKEN))}</ul>
+<h2>密钥</h2><ul>${row("RELAY_WRITE_TOKEN", "给 Muse，只能投，看不到你的课表", Boolean(value))}</ul>${why ? `<p><b>原因：</b>${why}。</p>` : ""}
 <p>没设置的话：生成一把，填进 Cloudflare 后台。密钥只在你的浏览器里生成，不会发到任何地方。App 用它自己的口令来取，不需要另外的密钥。</p>
 <button id="gen">生成一把密钥</button><pre id="key" hidden></pre>
 <h2>发给 Muse 的话</h2><pre id="msg"></pre><button class="b" id="copy">复制</button>
