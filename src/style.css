@@ -76,20 +76,49 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
 #grab:active{cursor:grabbing}
 
 #log{padding-top:44px}
-.log{list-style:none;margin:clamp(36px,6vh,72px) 0 0;padding:0;max-width:860px}
-.log li{display:grid;grid-template-columns:11em 1fr;gap:4px 32px;padding-bottom:clamp(34px,5.4vh,56px)}
-.log time,.log span{color:var(--soft)}
-.log p{font-size:clamp(19px,1.7vw,24px);line-height:1.55}
-.log p+p{margin-top:.7em}
-.log .next p{font-weight:900}
-.log .next span{color:var(--pen)}
+.days{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0 clamp(72px,9vw,150px);margin-top:clamp(36px,6vh,68px);align-items:start}
+.cal{--h:clamp(50px,5.4vw,76px);display:grid;grid-template-columns:3em repeat(7,1fr);grid-template-rows:36px;grid-auto-rows:var(--h);padding-bottom:84px;font-size:clamp(16px,1.45vw,20px)}
+.cal:empty{display:none}
+.cal>*{display:grid;place-content:center;line-height:1;color:var(--soft)}
+.cal .w{font-size:14px}
+.cal .m{justify-content:start;font-weight:900;color:var(--text);white-space:nowrap}
+.cal button{all:unset;display:grid;place-content:center;box-sizing:border-box;cursor:pointer;position:relative;font-weight:900;color:var(--text);-webkit-tap-highlight-color:transparent}
+.cal button::before{content:"";position:absolute;inset:0;margin:auto;width:calc(var(--o)*1.56);height:calc(var(--o)*1.56);border-radius:50%;background:var(--pen);transform:scale(0);transition:transform .32s cubic-bezier(.3,1.5,.5,1)}
+.cal button span{position:relative}
+.cal button:hover{color:var(--pen)}
+.cal button[aria-pressed=true]{color:var(--paper)}
+.cal button[aria-pressed=true]::before{transform:none}
+.cal button:focus-visible{outline:3px solid var(--pen);outline-offset:-2px;border-radius:8px}
+.day{position:relative;min-width:0}
+.log{list-style:none;margin:0;padding:0}
+.log li+li{margin-top:56px}
+.pick .log li{display:none;margin:0}
+.pick .log li.now{display:block;animation:show .3s ease-out}
+@keyframes show{from{opacity:0}}
+h3{margin:0;font-weight:900;font-size:clamp(34px,3.5vw,52px);line-height:1.15;letter-spacing:-.02em}
+h3 span{display:block;font-weight:400;font-size:16px;line-height:1.5;letter-spacing:0;color:var(--soft);margin-top:8px}
+dl{margin:30px 0 0;display:grid;gap:28px}
+dl>div{position:relative;padding-left:6em}
+dt{font-weight:900;position:absolute;left:0;line-height:1.6}
+dd{margin:0;line-height:1.6;text-wrap:pretty}
+dd+dd{margin-top:9px}
+.flip{position:absolute;right:0;top:clamp(8px,1vw,16px);display:flex;gap:20px;z-index:1}
+.flip[hidden]{display:none}
+.flip button{padding:8px 0}
+.flip button:disabled{color:var(--soft);opacity:.45;cursor:default;text-decoration:none}
 .idea{padding-top:clamp(40px,9vh,110px)}
 .ask{margin-top:18px;max-width:34em}
 #note{display:block;width:100%;height:clamp(96px,14vw,190px);margin-top:clamp(20px,4vh,44px);color:var(--pen)}
 #send{max-width:680px}
 ::placeholder{color:var(--soft);opacity:1}
+@media (prefers-reduced-motion:reduce){.cal button::before{transition:none}.pick .log li.now{animation:none}}
 @media (max-width:760px){
-  .log li{grid-template-columns:1fr}
+  .days{grid-template-columns:1fr}
+  .cal{grid-template-columns:2.6em repeat(7,1fr);--h:52px;padding-bottom:76px}
+  .cal .m{font-size:14px}
+  dl>div{padding:0}
+  dt{position:static;margin-bottom:4px}
+  .flip{gap:16px;font-size:16px}
   #send{flex-direction:column}
   nav{column-gap:18px}
   body{font-size:17px}

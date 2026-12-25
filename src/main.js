@@ -37,11 +37,28 @@ $('grid').addEventListener('pointermove',e=>{if(e.pointerType=='mouse')look(e)})
 $('grid').addEventListener('pointerleave',e=>{if(e.pointerType=='mouse'){peek=false;clock=real();showTime();reroute()}});
 setInterval(()=>{if(!peek&&clock!=real()){clock=real();showTime();reroute()}},5000);showTime();
 
+/* ---------- 做过的事 ---------- */
+// 从第一天所在的周一排到最后一天所在的周日，做了东西的日子是按钮
+const DAYS=[...document.querySelectorAll('#days li')],DAY=864e5,utc=s=>Date.parse(s+'T00:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,10),dow=t=>(new Date(t).getUTCDay()+6)%7;let today=DAYS.length-1;
+{const a=utc(DAYS[0].dataset.d),z=utc(DAYS.at(-1).dataset.d),from=a-dow(a)*DAY,to=z+(6-dow(z))*DAY,at=Object.fromEntries(DAYS.map((e,i)=>[e.dataset.d,i]));
+ let h='<span></span>'+[...'一二三四五六日'].map(c=>`<span class="w">${c}</span>`).join('');
+ for(let t=from;t<=to;t+=7*DAY){let c='',m='';for(let k=0;k<7;k++){const u=t+k*DAY,d=new Date(u),i=at[iso(u)],n=d.getUTCDate();if(n==1||t==from&&!k)m=d.getUTCMonth()+1+' 月';
+   c+=i==null?`<span>${n}</span>`:`<button type="button" data-i="${i}" aria-label="${d.getUTCMonth()+1} 月 ${n} 日"><span>${n}</span></button>`}h+=`<span class="m">${m}</span>`+c}
+ $('cal').innerHTML=h;$('log').classList.add('pick');$('flip').hidden=false}
+const spot=i=>$('cal').querySelector(`[data-i="${i}"]`),orbit=()=>{const r=spot(0).getBoundingClientRect();return Math.min(r.width*.43,r.height*.37)};
+function choose(i,tap){today=i;DAYS.forEach((e,k)=>e.classList.toggle('now',k==i));for(const b of $('cal').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.i==i);
+  const[p,n]=$('flip').children;p.disabled=!i;n.disabled=i==DAYS.length-1;if(tap){reroute();ring(spot(i))}}
+$('cal').onclick=e=>{const b=e.target.closest('button');if(b)choose(+b.dataset.i,1)};
+$('flip').onclick=e=>{const k=[...$('flip').children].indexOf(e.target);if(k>=0)choose(lim(today+(k?1:-1),0,DAYS.length-1),1)};
+// 点中的那一圈弹一下
+function ring(b){if(still.matches)return;const q=box(b),x=(q.l+q.r)/2,y=(q.t+q.b)/2,r=orbit();for(let i=0;i<head;i++){const a=X[i]-x,c=Y[i]-y,d=Math.hypot(a,c);if(d>r*.6&&d<r*1.35){vx[i]+=a/d*210;vy[i]+=c/d*210}}calm=false;kick()}
+choose(today);
+
 /* ---------- 那条线 ---------- */
 // 签名是一笔写成的 kael，单位是设计稿坐标，基线 y=0
 const SIGN=[[-40,-2],[-12,-4],[18,-24],[48,-82],[72,-158],[84,-218],[74,-246],[56,-232],[47,-180],[42,-100],[38,-34],[37,-4],[42,-26],[56,-66],[80,-96],[104,-98],[110,-78],[94,-58],[68,-50],[88,-40],[106,-14],[130,-2],[158,-16],[184,-52],[210,-82],[236,-92],[238,-101],[222,-105],[199,-93],[180,-54],[180,-20],[196,-3],[218,-16],[238,-52],[248,-90],[244,-48],[250,-12],[268,-2],[292,-16],[318,-48],[336,-80],[330,-100],[312,-96],[301,-68],[302,-30],[318,-6],[342,-4],[366,-28],[392,-88],[414,-166],[424,-222],[414,-248],[397,-232],[388,-172],[384,-92],[388,-30],[404,-3],[430,-1],[466,-8],[510,-5]];
 const HEART=[[-.5,.40],[-.22,.44],[0,.5],[-.2,.3],[-.42,.06],[-.5,-.2],[-.4,-.42],[-.2,-.46],[-.05,-.34],[0,-.16],[.06,-.34],[.22,-.47],[.42,-.42],[.5,-.2],[.42,.06],[.2,.3],[0,.5],[.24,.45],[.55,.42]];
-const N={hero:900,t1:300,write:260,t2:300,gist:620,t3:300,week:420,t4:300,play:1300,t5:300,log:1100,idea:260,t6:300,heart:520},TOTAL=Object.values(N).reduce((a,b)=>a+b);
+const N={hero:900,t1:300,write:260,t2:300,gist:620,t3:300,week:420,t4:300,play:1300,t5:300,log:2100,idea:260,t6:300,heart:520},TOTAL=Object.values(N).reduce((a,b)=>a+b);
 const X=new Float32Array(TOTAL),Y=new Float32Array(TOTAL),W=new Float32Array(TOTAL),need=new Float32Array(TOTAL),dx=new Float32Array(TOTAL),dy=new Float32Array(TOTAL),vx=new Float32Array(TOTAL),vy=new Float32Array(TOTAL);
 // 向心 Catmull-Rom，转弯不打结；再按弧长均匀取 n 个点
 function smooth(P,n){const D=[];const q=[[2*P[0][0]-P[1][0],2*P[0][1]-P[1][1]],...P,[2*P.at(-1)[0]-P.at(-2)[0],2*P.at(-1)[1]-P.at(-2)[1]]];
@@ -78,13 +95,18 @@ function route(){
   const fy=box('floor').t+8,court1=(()=>{const q=rig(R-L,box('court').h),Q=(x,h)=>[L+x,fy-h],o=q.pole,k=o+q.pw,A=arms(q),pl=[[start,fy],Q(o-12,0),...bez(Q(o-12,0),Q(o-4,0),Q(o,4),Q(o,12),8),...bez(...A.L.map(c=>Q(...c)),24)],arm=Q(...A.U[0]);
   pl.push(Q(...A.L[3]),arm,...bez(...A.U.map(c=>Q(...c)),24),Q(k,12),...bez(Q(k,12),Q(k,4),Q(k+4,0),Q(k+12,0),8),[R,fy]);const line=even(pl,N.play);
   {let at=0,b=1e9;line.forEach((c,i)=>{const d=Math.hypot(c[0]-arm[0],c[1]-arm[1]);if(d<b){b=d;at=i}});NET=PLAY+at}return line})();
-  // 时间线：贴着左边往下走，每件事打一个圈，走完再拐去写灵感
-  const lg=[...document.querySelectorAll('.log li')].map(e=>box(e).t+16),lr=Math.min((out-4)/2,17),iy=box('sill').t+8,cr=Math.min(46,out*1.1),ly=[];
-  for(const y of lg){for(let i=0;i<=26;i++){const a=Math.PI-i/26*Math.PI*2;ly.push([lx+lr+lr*Math.cos(a),y+lr*Math.sin(a)+i*.12])}}
+  // 日历：一行一行来回走，路过做了东西的日子就绕一圈，走完再回到左边，拐去写灵感
+  const cal=box('cal'),o=orbit(),xr=Math.min(vw-8,cal.r+Math.min(out,34)),iy=box('sill').t+8,cr=Math.min(46,out*1.1),c=Math.min(o*.95,xr-cal.r+o*.3),weeks={},ly=[];$('cal').style.setProperty('--o',o+'px');
+  DAYS.forEach((_,i)=>{const b=box(spot(i)),y=(b.t+b.b)/2;(weeks[Math.round(y)]??=[]).push([(b.l+b.r)/2,y,i])});
+  let side=-1,top0=0,low=0;const edge=s=>s<0?lx:xr;
+  for(const W of Object.values(weeks)){const v=-side,x0=edge(side),x1=edge(v),y=W[0][1]+o;top0||=y-c;low=y+c;ly.push(...bez([x0,y-c],[x0,y-c*.4],[x0+v*c*.4,y],[x0+v*c,y],12));
+    for(const[x,,i]of v>0?W:[...W].reverse()){const w=1+.05*Math.sin(i*2.4),u=1+.05*Math.cos(i*1.7);for(let k=0;k<=36;k++){const t=k/36,a=Math.PI/2-t*Math.PI*2;ly.push([x+v*(Math.cos(a)*o*w+(t-.5)*o*.16),y-o*u+Math.sin(a)*o*u])}}
+    ly.push(...bez([x1-v*c,y],[x1-v*c*.4,y],[x1,y+c*.4],[x1,y+c],12),[x1,y+c]);side=v}
+  if(side>0){const ye=low+c+6;ly.push(...bez([xr,low],[xr,low+c*.7],[xr-c*.35,ye],[xr-c,ye],14),...bez([xr-c,ye],[xr-(xr-lx)*.4,ye],[lx+(xr-lx)*.3,ye-8],[lx+c,ye],20),...bez([lx+c,ye],[lx+c*.35,ye],[lx,ye+c*.35],[lx,ye+c],14))}
   ly.push(...bez([lx,iy-cr],[lx,iy-cr*.35],[lx+cr*.35,iy],[lx+cr,iy],14),[lx+cr,iy]);
   const il=[];for(let i=0;i<=60;i++){const u=i/60;il.push([start+(R-start)*u,iy+Math.sin(u*8+1)*1.5*Math.sin(u*3.14)])}
   const h=box('heart'),z=Math.min(h.h*.92,h.w*.8),hx=L+Math.min(h.w*.5,z*1.1),hy=h.t+h.h*.48,ht=smooth([[start,hy+z*.42],...HEART.map(([x,y])=>[hx+x*z*1.12,hy+y*z]),[R,hy+z*.42],[vw+30,hy+z*.42]],N.heart);
-  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),court1,even(back([R,fy],turns[4],lg[0]-2,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
+  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),court1,even(back([R,fy],turns[4],top0,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
   // 笔画：往下走粗，往上走细，像真的笔
   slim=lim(vw*.0028,2.2,3.6);fat=lim(s.w*.027,8.5,27);const amp=[1,.3,.06,.3,.16,.3,.05,.3,.2,.3,.22,.06,.3,.62];
   const F=[],V=[];P.forEach((p,j)=>p.forEach((q,i)=>{const n=p[i+1]||p[i],o=p[i-1]||p[i],a=Math.atan2(n[1]-o[1],n[0]-o[0]),down=Math.max(0,Math.sin(a+.28));F.push(q);V.push(slim+(fat-slim)*down**1.7*amp[j])}));

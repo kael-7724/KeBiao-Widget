@@ -92,22 +92,16 @@
 <section class="work wrap" id="log">
   <div class="turn" data-turn></div>
   <h2 class="mid">做过的事</h2>
-  <!-- 新做了东西，就在 class="next" 那条前面加一个 li，线会自己变长 -->
-  <ol class="log">
-    <li><time datetime="2026-11-10">2026 年 11 月 10 日</time><p>Gist 的第一版，能读文章，也能划词。</p></li>
-    <li><time datetime="2026-11-11">11 月 11 日</time><p>给 Gist 的单词卡加了一阵风。按住桌面空白的地方，牌会被吹开。</p></li>
-    <li><time datetime="2026-11-16">11 月 16 日</time><p>把 Gist 装进 iPhone。</p></li>
-    <li><time datetime="2026-12-07">12 月 7 日</time><p>课表上了负一屏，一块小组件放下一整周。</p></li>
-    <li><time datetime="2026-12-10">12 月 10 日</time><p>课表学会看截图，自己认出日程。</p></li>
-    <li><time datetime="2026-12-16">12 月 16 日</time><p>手迹开始写字，网页、iPhone、安卓平板都有。</p></li>
-    <li><time datetime="2026-12-17">12 月 17 日</time><p>手迹学会画图，电路图也像手画的。</p></li>
-    <li><time datetime="2026-12-18">12 月 18 日</time><div><p>手迹写完的纸还能再改。点中哪个字，就挪哪个字，空出来的地方可以补上。</p></div></li>
-    <li><time datetime="2026-12-22">12 月 22 日</time><div><p>手迹的公式里，也能单独挑出一个字来改。iPhone 和安卓平板跟着升到 2.1。</p></div></li>
-    <li><time datetime="2026-12-23">12 月 23 日</time><div><p>画了这条线，也就是你在看的这个网站。</p><p>Gist 的 iPhone 版重写了一遍，不再是套了壳的网页。词组本也能拿来翻卡了。</p></div></li>
-    <li><time datetime="2026-12-24">12 月 24 日</time><div><p>手迹可以登录了，网页、iPhone、安卓平板上的稿子互通。</p><p>课表 2.0。放得下好几个学期，能一键跟教务系统同步。</p><p>Gist 有了安卓版，手机和平板都能用。</p><p>做了个查 IP 干不干净的小网站，一次问 32 个来源。</p><p>手迹和课表换上黑白的新图标，跟 Gist 凑成一套。</p></div></li>
-    <li><time datetime="2026-12-25">12 月 25 日</time><div><p>课表会自己登录教务系统了，大约每半天看一次有没有新成绩、调课和考试。</p><p>查 IP 的小工具也有了 iPhone 版。</p></div></li>
-    <li class="next"><span>下一个</span><p>还没想好。也许是你的灵感。</p></li>
-  </ol>
+  <!-- 内容在 src/log.txt，加一天就在末尾写一段，日历和线会自己变长 -->
+  <p class="ask">圈起来的 {{N}} 天都做了东西。点一天，看看那天做了什么。</p>
+  <div class="days">
+    <div class="cal" id="cal" role="group" aria-label="做了东西的日子"></div>
+    <div class="day">
+      <div class="flip" id="flip" hidden><button type="button" class="link">前一次</button><button type="button" class="link">后一次</button></div>
+      <ol class="log" id="days" aria-live="polite">
+{{LOG}}      </ol>
+    </div>
+  </div>
 </section>
 
 <section class="idea wrap" id="idea">

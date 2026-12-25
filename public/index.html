@@ -14,12 +14,12 @@
 <meta name="theme-color" content="#1a2cc4" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/touch.png">
-<link rel="preload" href="/fonts/sans-black.woff2?v=dbe00b88" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/sans-black.woff2?v=dbc1d8be" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Grotesk;src:url(/fonts/grotesk.woff2?v=abd60509) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Reader;src:url(/fonts/newsreader.woff2?v=e599ceb4) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=0fe365d1) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=dbe00b88) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=a5035938) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=dbc1d8be) format("woff2");font-weight:900;font-display:swap}
 :root{color-scheme:light dark;
   --paper:#f4f6fb;--text:#0d1020;--soft:#545a72;--pen:#1f36e6;--cell:#e3e7f3;--block:#0d1020;--on:#f4f6fb;--past:#c3c9dd;--onpast:#545a72;
   --pad:clamp(26px,7vw,112px)}
@@ -94,20 +94,49 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
 #grab:active{cursor:grabbing}
 
 #log{padding-top:44px}
-.log{list-style:none;margin:clamp(36px,6vh,72px) 0 0;padding:0;max-width:860px}
-.log li{display:grid;grid-template-columns:11em 1fr;gap:4px 32px;padding-bottom:clamp(34px,5.4vh,56px)}
-.log time,.log span{color:var(--soft)}
-.log p{font-size:clamp(19px,1.7vw,24px);line-height:1.55}
-.log p+p{margin-top:.7em}
-.log .next p{font-weight:900}
-.log .next span{color:var(--pen)}
+.days{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0 clamp(72px,9vw,150px);margin-top:clamp(36px,6vh,68px);align-items:start}
+.cal{--h:clamp(50px,5.4vw,76px);display:grid;grid-template-columns:3em repeat(7,1fr);grid-template-rows:36px;grid-auto-rows:var(--h);padding-bottom:84px;font-size:clamp(16px,1.45vw,20px)}
+.cal:empty{display:none}
+.cal>*{display:grid;place-content:center;line-height:1;color:var(--soft)}
+.cal .w{font-size:14px}
+.cal .m{justify-content:start;font-weight:900;color:var(--text);white-space:nowrap}
+.cal button{all:unset;display:grid;place-content:center;box-sizing:border-box;cursor:pointer;position:relative;font-weight:900;color:var(--text);-webkit-tap-highlight-color:transparent}
+.cal button::before{content:"";position:absolute;inset:0;margin:auto;width:calc(var(--o)*1.56);height:calc(var(--o)*1.56);border-radius:50%;background:var(--pen);transform:scale(0);transition:transform .32s cubic-bezier(.3,1.5,.5,1)}
+.cal button span{position:relative}
+.cal button:hover{color:var(--pen)}
+.cal button[aria-pressed=true]{color:var(--paper)}
+.cal button[aria-pressed=true]::before{transform:none}
+.cal button:focus-visible{outline:3px solid var(--pen);outline-offset:-2px;border-radius:8px}
+.day{position:relative;min-width:0}
+.log{list-style:none;margin:0;padding:0}
+.log li+li{margin-top:56px}
+.pick .log li{display:none;margin:0}
+.pick .log li.now{display:block;animation:show .3s ease-out}
+@keyframes show{from{opacity:0}}
+h3{margin:0;font-weight:900;font-size:clamp(34px,3.5vw,52px);line-height:1.15;letter-spacing:-.02em}
+h3 span{display:block;font-weight:400;font-size:16px;line-height:1.5;letter-spacing:0;color:var(--soft);margin-top:8px}
+dl{margin:30px 0 0;display:grid;gap:28px}
+dl>div{position:relative;padding-left:6em}
+dt{font-weight:900;position:absolute;left:0;line-height:1.6}
+dd{margin:0;line-height:1.6;text-wrap:pretty}
+dd+dd{margin-top:9px}
+.flip{position:absolute;right:0;top:clamp(8px,1vw,16px);display:flex;gap:20px;z-index:1}
+.flip[hidden]{display:none}
+.flip button{padding:8px 0}
+.flip button:disabled{color:var(--soft);opacity:.45;cursor:default;text-decoration:none}
 .idea{padding-top:clamp(40px,9vh,110px)}
 .ask{margin-top:18px;max-width:34em}
 #note{display:block;width:100%;height:clamp(96px,14vw,190px);margin-top:clamp(20px,4vh,44px);color:var(--pen)}
 #send{max-width:680px}
 ::placeholder{color:var(--soft);opacity:1}
+@media (prefers-reduced-motion:reduce){.cal button::before{transition:none}.pick .log li.now{animation:none}}
 @media (max-width:760px){
-  .log li{grid-template-columns:1fr}
+  .days{grid-template-columns:1fr}
+  .cal{grid-template-columns:2.6em repeat(7,1fr);--h:52px;padding-bottom:76px}
+  .cal .m{font-size:14px}
+  dl>div{padding:0}
+  dt{position:static;margin-bottom:4px}
+  .flip{gap:16px;font-size:16px}
   #send{flex-direction:column}
   nav{column-gap:18px}
   body{font-size:17px}
@@ -193,22 +222,33 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
 <section class="work wrap" id="log">
   <div class="turn" data-turn></div>
   <h2 class="mid">做过的事</h2>
-  <!-- 新做了东西，就在 class="next" 那条前面加一个 li，线会自己变长 -->
-  <ol class="log">
-    <li><time datetime="2026-11-10">2026 年 11 月 10 日</time><p>Gist 的第一版，能读文章，也能划词。</p></li>
-    <li><time datetime="2026-11-11">11 月 11 日</time><p>给 Gist 的单词卡加了一阵风。按住桌面空白的地方，牌会被吹开。</p></li>
-    <li><time datetime="2026-11-16">11 月 16 日</time><p>把 Gist 装进 iPhone。</p></li>
-    <li><time datetime="2026-12-07">12 月 7 日</time><p>课表上了负一屏，一块小组件放下一整周。</p></li>
-    <li><time datetime="2026-12-10">12 月 10 日</time><p>课表学会看截图，自己认出日程。</p></li>
-    <li><time datetime="2026-12-16">12 月 16 日</time><p>手迹开始写字，网页、iPhone、安卓平板都有。</p></li>
-    <li><time datetime="2026-12-17">12 月 17 日</time><p>手迹学会画图，电路图也像手画的。</p></li>
-    <li><time datetime="2026-12-18">12 月 18 日</time><div><p>手迹写完的纸还能再改。点中哪个字，就挪哪个字，空出来的地方可以补上。</p></div></li>
-    <li><time datetime="2026-12-22">12 月 22 日</time><div><p>手迹的公式里，也能单独挑出一个字来改。iPhone 和安卓平板跟着升到 2.1。</p></div></li>
-    <li><time datetime="2026-12-23">12 月 23 日</time><div><p>画了这条线，也就是你在看的这个网站。</p><p>Gist 的 iPhone 版重写了一遍，不再是套了壳的网页。词组本也能拿来翻卡了。</p></div></li>
-    <li><time datetime="2026-12-24">12 月 24 日</time><div><p>手迹可以登录了，网页、iPhone、安卓平板上的稿子互通。</p><p>课表 2.0。放得下好几个学期，能一键跟教务系统同步。</p><p>Gist 有了安卓版，手机和平板都能用。</p><p>做了个查 IP 干不干净的小网站，一次问 32 个来源。</p><p>手迹和课表换上黑白的新图标，跟 Gist 凑成一套。</p></div></li>
-    <li><time datetime="2026-12-25">12 月 25 日</time><div><p>课表会自己登录教务系统了，大约每半天看一次有没有新成绩、调课和考试。</p><p>查 IP 的小工具也有了 iPhone 版。</p></div></li>
-    <li class="next"><span>下一个</span><p>还没想好。也许是你的灵感。</p></li>
-  </ol>
+  <!-- 内容在 src/log.txt，加一天就在末尾写一段，日历和线会自己变长 -->
+  <p class="ask">圈起来的 17 天都做了东西。点一天，看看那天做了什么。</p>
+  <div class="days">
+    <div class="cal" id="cal" role="group" aria-label="做了东西的日子"></div>
+    <div class="day">
+      <div class="flip" id="flip" hidden><button type="button" class="link">前一次</button><button type="button" class="link">后一次</button></div>
+      <ol class="log" id="days" aria-live="polite">
+<li data-d="2026-11-10"><h3><time datetime="2026-11-10">11 月 10 日</time> <span>星期二</span></h3><dl><div><dt>Gist</dt><dd>第一版。能读文章，也能划词看意思。</dd><dd>单词本里点一下，释义马上出来。</dd><dd>单词和词组分成两本放。</dd></div></dl></li>
+<li data-d="2026-11-11"><h3><time datetime="2026-11-11">11 月 11 日</time> <span>星期三</span></h3><dl><div><dt>Gist</dt><dd>单词本能翻卡了。点牌算过关，点外面就放回去。</dd><dd>牌会被一阵大风吹散。按住桌面空白的地方，也能自己刮风。</dd><dd>一轮最多 30 张，什么时候再见到它，由记忆模型来排。</dd><dd>划词可以做标记，翻译从底下浮出来。</dd><dd>每天放 5 篇文章，大家自己挑着读。</dd><dd>有了白天和黑夜两种颜色。</dd><dd>做了一个书签一键导入，当天又删了。</dd></div></dl></li>
+<li data-d="2026-11-12"><h3><time datetime="2026-11-12">11 月 12 日</time> <span>星期四</span></h3><dl><div><dt>Gist</dt><dd>阅读页重做。正文收成一栏，换了字体，有首字下沉和阅读进度。</dd><dd>英文旁边能对照着看翻译。</dd><dd>查词用哪家的大模型，可以自己选。</dd></div></dl></li>
+<li data-d="2026-11-13"><h3><time datetime="2026-11-13">11 月 13 日</time> <span>星期五</span></h3><dl><div><dt>Gist</dt><dd>贴一个链接，就能把文章收进来。PDF 也行，短标题自动起好。</dd><dd>统计页：每天翻了几张，记住多少，哪些词忘得最多。</dd><dd>查词只说它在这句话里的意思，搭配另外放。</dd><dd>补上一批漏掉的考研必考词。</dd></div></dl></li>
+<li data-d="2026-11-14"><h3><time datetime="2026-11-14">11 月 14 日</time> <span>星期六</span></h3><dl><div><dt>Gist</dt><dd>翻卡改成从整本考研词表里抽。</dd><dd>选中哪几个词，就只翻译哪几个词。</dd></div></dl></li>
+<li data-d="2026-11-17"><h3><time datetime="2026-11-17">11 月 17 日</time> <span>星期二</span></h3><dl><div><dt>Gist</dt><dd>第一个 iPhone 版。那时候还是网页外面套了个壳。</dd></div></dl></li>
+<li data-d="2026-12-07"><h3><time datetime="2026-12-07">12 月 7 日</time> <span>星期一</span></h3><dl><div><dt>课表</dt><dd>第一版。在 App 里打开教务网页，课就导进来了。</dd><dd>负一屏的小组件，一块放下一整周。</dd><dd>考试也能导进来，还有一块小组件专门倒数。</dd><dd>停课、加课、调课、换教室，贴一串调课码就改好。</dd><dd>考研班这种不按节次上的课，也放得进去。</dd></div></dl></li>
+<li data-d="2026-12-08"><h3><time datetime="2026-12-08">12 月 8 日</time> <span>星期二</span></h3><dl><div><dt>课表</dt><dd>左边只留时间，分隔线全部去掉。</dd><dd>小组件跟着手机换深色和浅色。</dd></div></dl></li>
+<li data-d="2026-12-10"><h3><time datetime="2026-12-10">12 月 10 日</time> <span>星期四</span></h3><dl><div><dt>课表</dt><dd>多了一个收件箱。截图发过去，AI 自己认出日程，确认一下就排进去。</dd><dd>两件事撞在同一个时间，会并排放。</dd></div></dl></li>
+<li data-d="2026-12-12"><h3><time datetime="2026-12-12">12 月 12 日</time> <span>星期六</span></h3><dl><div><dt>课表</dt><dd>课表和日程分开了，AI 自己判断该放哪边。</dd><dd>日程有倒数卡片，还有一块能点的月历小组件。</dd></div></dl></li>
+<li data-d="2026-12-16"><h3><time datetime="2026-12-16">12 月 16 日</time> <span>星期三</span></h3><dl><div><dt>手迹</dt><dd>第一个 iPhone 版。写出来的字有笔锋，也有轻重。</dd><dd>网页版也做好了。补写过的字，两边互通。</dd><dd>拖几个旋钮，就能造出一种新的字迹。</dd><dd>九种排版，也可以随机搭配。</dd><dd>导出的 PDF 是矢量的，放多大都清楚。</dd><dd>朋友拿邀请码就能注册。</dd></div></dl></li>
+<li data-d="2026-12-17"><h3><time datetime="2026-12-17">12 月 17 日</time> <span>星期四</span></h3><dl><div><dt>手迹</dt><dd>有了安卓版，专门给平板排过版。</dd><dd>学会画图。线会画歪一点，再自己拉回来，像手画的。</dd><dd>能直接在纸上挪字、写字，也能用橡皮擦掉。</dd><dd>角标、分式、根号写得更自然，字不会压在一起。</dd><dd>iPhone 和安卓都到了 2.0。</dd></div></dl></li>
+<li data-d="2026-12-18"><h3><time datetime="2026-12-18">12 月 18 日</time> <span>星期五</span></h3><dl><div><dt>手迹</dt><dd>点中哪一笔，就选中哪个字，也能一次选好几个。</dd><dd>图里的小零件可以单独选，纸上能插文本框。</dd><dd>挪走东西留下的空位能补上，空白页能删掉。</dd></div></dl></li>
+<li data-d="2026-12-22"><h3><time datetime="2026-12-22">12 月 22 日</time> <span>星期二</span></h3><dl><div><dt>手迹</dt><dd>公式里也能单独挑出一个字来改。</dd><dd>图的零件能单独改，斜线会自己让开。</dd><dd>iPhone 和安卓升到 2.1，网页能做的都能做。</dd></div></dl></li>
+<li data-d="2026-12-23"><h3><time datetime="2026-12-23">12 月 23 日</time> <span>星期三</span></h3><dl><div><dt>这个网站</dt><dd>画了一条线，从头走到尾。</dd><dd>搭了一个球场，篮筐是真的能投进去的。</dd><dd>每个作品的起因都改成了实话。</dd></div><div><dt>Gist</dt><dd>iPhone 版从头重写，不再是套了壳的网页。</dd><dd>词组本也能翻卡了。</dd></div><div><dt>手迹</dt><dd>做了一个公开版，不用注册就能试。</dd></div></dl></li>
+<li data-d="2026-12-24"><h3><time datetime="2026-12-24">12 月 24 日</time> <span>星期四</span></h3><dl><div><dt>手迹</dt><dd>可以用账号登录了。稿子、补写的字和字迹，网页、iPhone、安卓都互通。</dd><dd>网断了会自己再试，传过的字不重传。</dd></div><div><dt>课表</dt><dd>2.0。放得下好几个学期，一键跟教务系统同步。</dd><dd>上课前、考试前会提醒，也能导出到日历。</dd><dd>整个 App 改成黑白。</dd></div><div><dt>Gist</dt><dd>有了安卓版，手机和平板都能用。</dd></div><div><dt>查 IP</dt><dd>做了一个查 IP 干不干净的小网站，32 个来源一起问，最后给一个分数。</dd><dd>一次能查一批。</dd></div></dl></li>
+<li data-d="2026-12-25"><h3><time datetime="2026-12-25">12 月 25 日</time> <span>星期五</span></h3><dl><div><dt>课表</dt><dd>会自己登录教务系统了。</dd><dd>大约每半天看一次，有没有新成绩、调课和考试。</dd></div><div><dt>查 IP</dt><dd>有了 iPhone 版。</dd></div><div><dt>手迹</dt><dd>换上大到出框的新图标。课表也换了，跟 Gist 凑成一套。</dd></div><div><dt>这个网站</dt><dd>把做过东西的日子，一天一天圈了出来。</dd></div></dl></li>
+      </ol>
+    </div>
+  </div>
 </section>
 
 <section class="idea wrap" id="idea">
@@ -267,11 +307,28 @@ $('grid').addEventListener('pointermove',e=>{if(e.pointerType=='mouse')look(e)})
 $('grid').addEventListener('pointerleave',e=>{if(e.pointerType=='mouse'){peek=false;clock=real();showTime();reroute()}});
 setInterval(()=>{if(!peek&&clock!=real()){clock=real();showTime();reroute()}},5000);showTime();
 
+/* ---------- 做过的事 ---------- */
+// 从第一天所在的周一排到最后一天所在的周日，做了东西的日子是按钮
+const DAYS=[...document.querySelectorAll('#days li')],DAY=864e5,utc=s=>Date.parse(s+'T00:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,10),dow=t=>(new Date(t).getUTCDay()+6)%7;let today=DAYS.length-1;
+{const a=utc(DAYS[0].dataset.d),z=utc(DAYS.at(-1).dataset.d),from=a-dow(a)*DAY,to=z+(6-dow(z))*DAY,at=Object.fromEntries(DAYS.map((e,i)=>[e.dataset.d,i]));
+ let h='<span></span>'+[...'一二三四五六日'].map(c=>`<span class="w">${c}</span>`).join('');
+ for(let t=from;t<=to;t+=7*DAY){let c='',m='';for(let k=0;k<7;k++){const u=t+k*DAY,d=new Date(u),i=at[iso(u)],n=d.getUTCDate();if(n==1||t==from&&!k)m=d.getUTCMonth()+1+' 月';
+   c+=i==null?`<span>${n}</span>`:`<button type="button" data-i="${i}" aria-label="${d.getUTCMonth()+1} 月 ${n} 日"><span>${n}</span></button>`}h+=`<span class="m">${m}</span>`+c}
+ $('cal').innerHTML=h;$('log').classList.add('pick');$('flip').hidden=false}
+const spot=i=>$('cal').querySelector(`[data-i="${i}"]`),orbit=()=>{const r=spot(0).getBoundingClientRect();return Math.min(r.width*.43,r.height*.37)};
+function choose(i,tap){today=i;DAYS.forEach((e,k)=>e.classList.toggle('now',k==i));for(const b of $('cal').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.i==i);
+  const[p,n]=$('flip').children;p.disabled=!i;n.disabled=i==DAYS.length-1;if(tap){reroute();ring(spot(i))}}
+$('cal').onclick=e=>{const b=e.target.closest('button');if(b)choose(+b.dataset.i,1)};
+$('flip').onclick=e=>{const k=[...$('flip').children].indexOf(e.target);if(k>=0)choose(lim(today+(k?1:-1),0,DAYS.length-1),1)};
+// 点中的那一圈弹一下
+function ring(b){if(still.matches)return;const q=box(b),x=(q.l+q.r)/2,y=(q.t+q.b)/2,r=orbit();for(let i=0;i<head;i++){const a=X[i]-x,c=Y[i]-y,d=Math.hypot(a,c);if(d>r*.6&&d<r*1.35){vx[i]+=a/d*210;vy[i]+=c/d*210}}calm=false;kick()}
+choose(today);
+
 /* ---------- 那条线 ---------- */
 // 签名是一笔写成的 kael，单位是设计稿坐标，基线 y=0
 const SIGN=[[-40,-2],[-12,-4],[18,-24],[48,-82],[72,-158],[84,-218],[74,-246],[56,-232],[47,-180],[42,-100],[38,-34],[37,-4],[42,-26],[56,-66],[80,-96],[104,-98],[110,-78],[94,-58],[68,-50],[88,-40],[106,-14],[130,-2],[158,-16],[184,-52],[210,-82],[236,-92],[238,-101],[222,-105],[199,-93],[180,-54],[180,-20],[196,-3],[218,-16],[238,-52],[248,-90],[244,-48],[250,-12],[268,-2],[292,-16],[318,-48],[336,-80],[330,-100],[312,-96],[301,-68],[302,-30],[318,-6],[342,-4],[366,-28],[392,-88],[414,-166],[424,-222],[414,-248],[397,-232],[388,-172],[384,-92],[388,-30],[404,-3],[430,-1],[466,-8],[510,-5]];
 const HEART=[[-.5,.40],[-.22,.44],[0,.5],[-.2,.3],[-.42,.06],[-.5,-.2],[-.4,-.42],[-.2,-.46],[-.05,-.34],[0,-.16],[.06,-.34],[.22,-.47],[.42,-.42],[.5,-.2],[.42,.06],[.2,.3],[0,.5],[.24,.45],[.55,.42]];
-const N={hero:900,t1:300,write:260,t2:300,gist:620,t3:300,week:420,t4:300,play:1300,t5:300,log:1100,idea:260,t6:300,heart:520},TOTAL=Object.values(N).reduce((a,b)=>a+b);
+const N={hero:900,t1:300,write:260,t2:300,gist:620,t3:300,week:420,t4:300,play:1300,t5:300,log:2100,idea:260,t6:300,heart:520},TOTAL=Object.values(N).reduce((a,b)=>a+b);
 const X=new Float32Array(TOTAL),Y=new Float32Array(TOTAL),W=new Float32Array(TOTAL),need=new Float32Array(TOTAL),dx=new Float32Array(TOTAL),dy=new Float32Array(TOTAL),vx=new Float32Array(TOTAL),vy=new Float32Array(TOTAL);
 // 向心 Catmull-Rom，转弯不打结；再按弧长均匀取 n 个点
 function smooth(P,n){const D=[];const q=[[2*P[0][0]-P[1][0],2*P[0][1]-P[1][1]],...P,[2*P.at(-1)[0]-P.at(-2)[0],2*P.at(-1)[1]-P.at(-2)[1]]];
@@ -308,13 +365,18 @@ function route(){
   const fy=box('floor').t+8,court1=(()=>{const q=rig(R-L,box('court').h),Q=(x,h)=>[L+x,fy-h],o=q.pole,k=o+q.pw,A=arms(q),pl=[[start,fy],Q(o-12,0),...bez(Q(o-12,0),Q(o-4,0),Q(o,4),Q(o,12),8),...bez(...A.L.map(c=>Q(...c)),24)],arm=Q(...A.U[0]);
   pl.push(Q(...A.L[3]),arm,...bez(...A.U.map(c=>Q(...c)),24),Q(k,12),...bez(Q(k,12),Q(k,4),Q(k+4,0),Q(k+12,0),8),[R,fy]);const line=even(pl,N.play);
   {let at=0,b=1e9;line.forEach((c,i)=>{const d=Math.hypot(c[0]-arm[0],c[1]-arm[1]);if(d<b){b=d;at=i}});NET=PLAY+at}return line})();
-  // 时间线：贴着左边往下走，每件事打一个圈，走完再拐去写灵感
-  const lg=[...document.querySelectorAll('.log li')].map(e=>box(e).t+16),lr=Math.min((out-4)/2,17),iy=box('sill').t+8,cr=Math.min(46,out*1.1),ly=[];
-  for(const y of lg){for(let i=0;i<=26;i++){const a=Math.PI-i/26*Math.PI*2;ly.push([lx+lr+lr*Math.cos(a),y+lr*Math.sin(a)+i*.12])}}
+  // 日历：一行一行来回走，路过做了东西的日子就绕一圈，走完再回到左边，拐去写灵感
+  const cal=box('cal'),o=orbit(),xr=Math.min(vw-8,cal.r+Math.min(out,34)),iy=box('sill').t+8,cr=Math.min(46,out*1.1),c=Math.min(o*.95,xr-cal.r+o*.3),weeks={},ly=[];$('cal').style.setProperty('--o',o+'px');
+  DAYS.forEach((_,i)=>{const b=box(spot(i)),y=(b.t+b.b)/2;(weeks[Math.round(y)]??=[]).push([(b.l+b.r)/2,y,i])});
+  let side=-1,top0=0,low=0;const edge=s=>s<0?lx:xr;
+  for(const W of Object.values(weeks)){const v=-side,x0=edge(side),x1=edge(v),y=W[0][1]+o;top0||=y-c;low=y+c;ly.push(...bez([x0,y-c],[x0,y-c*.4],[x0+v*c*.4,y],[x0+v*c,y],12));
+    for(const[x,,i]of v>0?W:[...W].reverse()){const w=1+.05*Math.sin(i*2.4),u=1+.05*Math.cos(i*1.7);for(let k=0;k<=36;k++){const t=k/36,a=Math.PI/2-t*Math.PI*2;ly.push([x+v*(Math.cos(a)*o*w+(t-.5)*o*.16),y-o*u+Math.sin(a)*o*u])}}
+    ly.push(...bez([x1-v*c,y],[x1-v*c*.4,y],[x1,y+c*.4],[x1,y+c],12),[x1,y+c]);side=v}
+  if(side>0){const ye=low+c+6;ly.push(...bez([xr,low],[xr,low+c*.7],[xr-c*.35,ye],[xr-c,ye],14),...bez([xr-c,ye],[xr-(xr-lx)*.4,ye],[lx+(xr-lx)*.3,ye-8],[lx+c,ye],20),...bez([lx+c,ye],[lx+c*.35,ye],[lx,ye+c*.35],[lx,ye+c],14))}
   ly.push(...bez([lx,iy-cr],[lx,iy-cr*.35],[lx+cr*.35,iy],[lx+cr,iy],14),[lx+cr,iy]);
   const il=[];for(let i=0;i<=60;i++){const u=i/60;il.push([start+(R-start)*u,iy+Math.sin(u*8+1)*1.5*Math.sin(u*3.14)])}
   const h=box('heart'),z=Math.min(h.h*.92,h.w*.8),hx=L+Math.min(h.w*.5,z*1.1),hy=h.t+h.h*.48,ht=smooth([[start,hy+z*.42],...HEART.map(([x,y])=>[hx+x*z*1.12,hy+y*z]),[R,hy+z*.42],[vw+30,hy+z*.42]],N.heart);
-  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),court1,even(back([R,fy],turns[4],lg[0]-2,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
+  const P=[heroP,even(back(h1,turns[0],wy),N.t1),even(wr,N.write),even(back([R,wy],turns[1],gy),N.t2),gp,even(back(gp.at(-1),turns[2],ny),N.t3),even(kb,N.week),even(back([R,ny],turns[3],fy),N.t4),court1,even(back([R,fy],turns[4],top0,1),N.t5),even(ly,N.log),even(il,N.idea),even(back([R,iy],turns[5],hy+z*.42),N.t6),ht];
   // 笔画：往下走粗，往上走细，像真的笔
   slim=lim(vw*.0028,2.2,3.6);fat=lim(s.w*.027,8.5,27);const amp=[1,.3,.06,.3,.16,.3,.05,.3,.2,.3,.22,.06,.3,.62];
   const F=[],V=[];P.forEach((p,j)=>p.forEach((q,i)=>{const n=p[i+1]||p[i],o=p[i-1]||p[i],a=Math.atan2(n[1]-o[1],n[0]-o[0]),down=Math.max(0,Math.sin(a+.28));F.push(q);V.push(slim+(fat-slim)*down**1.7*amp[j])}));
