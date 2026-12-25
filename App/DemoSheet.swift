@@ -24,6 +24,7 @@ struct DemoSheet: ViewModifier {
                 AdjustOp(op: "addAgenda", date: Adjustment.key(day), name: "班会", time: "19:00-20:00"),
             ])))
         case "settings": SettingsView()
+        case "login": AutoLoginForm(host: "jw.example.edu.cn")
         case "editor": ItemEditor(draft: ItemDraft(day: Date()))
         default: NavigationStack { DayRulesView() }
         }

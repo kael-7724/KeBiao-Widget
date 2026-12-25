@@ -182,5 +182,72 @@ FakeJW.expired = true
 if case .failure(JWClient.Problem.needsLogin) = fetchFake() { check(true, "登录过期能认出来") } else { check(false, "登录过期能认出来") }
 check(JWClient.terms(now: day("2027-01-10")).map { $0.xnm + "-" + $0.xqm } == ["2026-3", "2026-12"] && JWClient.terms(now: day("2027-03-10")).map { $0.xnm + "-" + $0.xqm } == ["2026-12", "2027-3"], "学期推算")
 
+// --- 后台登录：假的登录网站（页面结构照真实的写，账号是编的）
+let pair = SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 1024] as CFDictionary, nil)!
+let der = [UInt8](SecKeyCopyExternalRepresentation(SecKeyCopyPublicKey(pair)!, nil)! as Data)
+// SEQUENCE(30 81 len) INTEGER(02 81 len) modulus … INTEGER(02 03) exponent
+let mLen = Int(der[5]), modB64 = Data(der[6..<(6 + mLen)]).base64EncodedString(), expB64 = Data(der.suffix(3)).base64EncodedString()
+final class FakeLogin: URLProtocol {
+    nonisolated(unsafe) static var fails = "0_0", accept = true, extra = "", posts: [(String, [String: [String]])] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var body = ""
+        if let s = request.httpBodyStream { s.open(); var b = [UInt8](repeating: 0, count: 8192); while case let n = s.read(&b, maxLength: 8192), n > 0 { body += String(decoding: b[0..<n], as: UTF8.self) } }
+        let u = request.url!, a = u.absoluteString
+        var at = u, t = ""
+        if request.httpMethod == "POST" {
+            var f: [String: [String]] = [:]
+            for p in body.split(separator: "&") { let kv = p.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init); f[kv[0], default: []].append(kv[1].removingPercentEncoding ?? "") }
+            Self.posts.append((a, f))
+        }
+        let zf = """
+        <input type="hidden" name="dlsfbxyzm" id="dlsfbxyzm" value= 0><input type="hidden" name="mmsfjm" id="mmsfjm" value= 1>
+        <input type="hidden" name="mmsrddcshkzfs" id="mmsrddcshkzfs" value= 1><input type="hidden" id="csrftoken" name="csrftoken" value="tok-1,tok1"/>
+        <input type="text" class="form-control" name="yhm" id="yhm" value="">
+        """
+        if a.contains("cxDlxgxx") { t = "\"" + Self.fails + "\"" }
+        else if a.contains("cxXxqrCheck") { t = "false" }
+        else if a.contains("getPublicKey") { t = "{\"modulus\":\"\(modB64)\",\"exponent\":\"\(expB64)\"}" }
+        else if a.contains("login_slogin") {
+            if request.httpMethod == "POST" && Self.accept { at = URL(string: "https://jw.example.edu.cn/jwglxt/xtgl/index_initMenu.html")! }
+            else { t = Self.extra + zf + (request.httpMethod == "POST" ? "<p style=\"display: none;\" id=\"tips\"><span></span>用户名或密码不正确</p>" : "") }
+        }
+        else if a.contains("des.js") { t = "function strEnc(d,a,b,c){ return 'ENC[' + d + ']' + a + b + c; }" }
+        else if a.contains("/cas/login") {
+            if request.httpMethod == "POST" && Self.accept { at = URL(string: "https://jw.example.edu.cn/sso/x?ticket=1")! }
+            else { t = "<script src=\"/cas/comm/js/des.js\"></script><form id=\"loginForm\" class=\"c\" action=\"/cas/login?service=https%3A%2F%2Fjw.example.edu.cn\" method=\"post\"><input type=\"hidden\" id=\"lt\" name=\"lt\" value=\"LT-9\" /><input type=\"hidden\" name=\"execution\" value=\"e1s1\" /></form>" }
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: at, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: t.data(using: .utf8)!); client?.urlProtocolDidFinishLoading(self)
+    }
+}
+func tryLogin(_ page: String) -> JWLogin.Outcome {
+    FakeLogin.posts = []
+    let cfg = URLSessionConfiguration.ephemeral; cfg.protocolClasses = [FakeLogin.self]
+    let l = JWLogin(session: URLSession(configuration: cfg)), sem = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var out = JWLogin.Outcome.offline
+    Task.detached { out = await l.login(page: URL(string: page)!, user: "20990001", password: "Pw+测 1"); sem.signal() }
+    sem.wait(); return out
+}
+let zfPage = "https://jw.example.edu.cn/jwglxt/xtgl/login_slogin.html", casPage = "https://cas.example.edu.cn/cas/login?service=x"
+func submitted() -> [[String: [String]]] { FakeLogin.posts.filter { $0.0.contains("login_slogin") || $0.0.contains("/cas/login") }.map(\.1) }
+check(tryLogin(zfPage) == .ok && submitted().count == 1, "正方：后台登录成功，只提交一次")
+let mm = submitted().first?["mm"] ?? []
+let opened = mm.first.flatMap { Data(base64Encoded: $0) }.flatMap { SecKeyCreateDecryptedData(pair, .rsaEncryptionPKCS1, $0 as CFData, nil) as Data? }.map { String(decoding: $0, as: UTF8.self) }
+check(mm.count == 2 && opened == "Pw+测 1" && submitted().first?["csrftoken"] == ["tok-1,tok1"], "正方：密码加密正确，能被私钥解开")
+FakeLogin.accept = false
+check(tryLogin(zfPage) == .rejected("用户名或密码不正确") && submitted().count == 1, "密码错：说出原因，不重试")
+FakeLogin.fails = "1_1798000000000"
+check(tryLogin(zfPage) == .human("最近输错过密码") && submitted().isEmpty, "有输错记录：不提交，免得被锁")
+FakeLogin.fails = "0_0"; FakeLogin.extra = "<input type=\"hidden\" id=\"dxsyrz\" value= 1>"
+check(tryLogin(zfPage) == .human("要短信验证") && submitted().isEmpty, "要短信验证：不提交")
+FakeLogin.extra = ""; FakeLogin.accept = true
+check(tryLogin(casPage) == .ok && submitted().first?["rsa"] == ["ENC[20990001Pw+测 1LT-9]123"] && submitted().first?["ul"] == ["8"] && submitted().first?["pl"] == ["6"] && submitted().first?["pd"] == nil, "统一认证：后台登录成功，不带明文密码")
+FakeLogin.accept = false
+if case .rejected = tryLogin(casPage) { check(submitted().count == 1, "统一认证：密码错也只试一次") } else { check(false, "统一认证：密码错也只试一次") }
+check(tryLogin("http://jw.example.edu.cn/jwglxt/xtgl/login_slogin.html") == .unsupported && FakeLogin.posts.isEmpty, "没加密的登录页：不登录")
+
 print(failed == 0 ? "全部通过" : "失败 \(failed) 项")
 exit(failed == 0 ? 0 : 1)

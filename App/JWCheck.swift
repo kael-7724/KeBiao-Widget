@@ -19,7 +19,11 @@ enum JWCheck {
 
     static var last: Date? { d.object(forKey: "jwCheckLast") as? Date }
     static var status: String { d.string(forKey: "jwCheckStatus") ?? "" }
-    static func due(_ now: Date = Date()) -> Bool { enabled && base != nil && (last.map { now.timeIntervalSince($0) >= interval } ?? true) }
+    /// 满半天，而且离上次尝试至少两小时（没查成时不会一直重试）
+    static func due(_ now: Date = Date()) -> Bool {
+        let tried = d.object(forKey: "jwCheckTried") as? Date
+        return enabled && base != nil && (last.map { now.timeIntervalSince($0) >= interval } ?? true) && (tried.map { now.timeIntervalSince($0) >= 2 * 3600 } ?? true)
+    }
     static var nextDue: Date { (last ?? Date()).addingTimeInterval(interval) }
 
     // MARK: 待确认的更新
@@ -35,6 +39,7 @@ enum JWCheck {
     @discardableResult
     static func run(_ t: Timetable, notify: Bool) async -> Bool {
         guard let base, t.lastSync != nil else { return false }
+        d.set(Date(), forKey: "jwCheckTried")
         let cfg = URLSessionConfiguration.ephemeral
         for c in await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         where base.host.map({ $0 == c.domain || $0.hasSuffix("." + c.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) }) == true {
@@ -43,7 +48,12 @@ enum JWCheck {
         let session = URLSession(configuration: cfg)
         defer { session.finishTasksAndInvalidate() }
         do {
-            let text = try await JWClient(base: base, session: session).fetch()
+            let client = JWClient(base: base, session: session)
+            let text: String
+            do { text = try await client.fetch() } catch JWClient.Problem.needsLogin {
+                guard try await login(base, session, notify: notify) else { return false }
+                text = try await client.fetch()
+            }
             guard let r = SyncResult.parse(text) else { throw JWClient.Problem.needsLogin }
             d.set(Date(), forKey: "jwCheckLast")
             let lines = SyncMerge.news(r, against: t)
@@ -54,9 +64,35 @@ enum JWCheck {
             }
             return true
         } catch JWClient.Problem.needsLogin {
-            d.set("登录过期了，没查成。下次登录教务时会一起更新", forKey: "jwCheckStatus")
+            d.set("登录过期了，没查成。存一个自动登录的账号，以后就能自己查", forKey: "jwCheckStatus")
         } catch {
             d.set("网络不通，没查成", forKey: "jwCheckStatus")
+        }
+        return false
+    }
+
+    /// 用保存的账号登录，只试一次。没成功时把原因写进 status，返回 false
+    private static func login(_ base: URL, _ session: URLSession, notify: Bool) async throws -> Bool {
+        guard let host = base.host else { return false }
+        // 只用和这个教务有关的账号：教务自己的登录页，或登录后会跳回这个教务的统一认证
+        let all = LoginVault.hosts().compactMap { h in LoginVault.load(h).map { (h, $0) } }
+        guard let (site, saved) = all.first(where: { $0.0 == host }) ?? all.first(where: { $0.1.page?.contains(host) == true }) else { throw JWClient.Problem.needsLogin }
+        guard saved.paused != true else { d.set("自动登录已停用，没查成。请更新保存的密码", forKey: "jwCheckStatus"); return false }
+        guard let page = saved.page.flatMap(URL.init(string:)), page.host == site else { throw JWClient.Problem.needsLogin }
+        switch await JWLogin(session: session).login(page: page, user: saved.user, password: saved.password) {
+        case .ok: return true
+        case .offline: throw JWClient.Problem.offline
+        case .unsupported: throw JWClient.Problem.needsLogin
+        case .human(let why): d.set("这次\(why)，没查成。你登录一次教务就好", forKey: "jwCheckStatus")
+        case .rejected(let why):
+            var v = saved; v.paused = true
+            LoginVault.save(v, site)
+            d.set("自动登录没成功：\(why)。已停用，请更新保存的密码", forKey: "jwCheckStatus")
+            if notify {
+                let c = UNMutableNotificationContent()
+                c.title = "教务自动登录已停用"; c.body = "\(why)。打开课表更新密码后会继续检查。"; c.sound = .default
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "jw-login", content: c, trigger: nil))
+            }
         }
         return false
     }

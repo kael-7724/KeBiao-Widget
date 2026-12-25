@@ -54,6 +54,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("放假与调休") { DayRulesView() }
                     NavigationLink("提醒") { ReminderSettings() }
+                    NavigationLink("教务自动登录") { SavedLoginsView() }
                 }
 
                 Section {

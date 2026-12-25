@@ -34,7 +34,7 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/KeBiao.app Payload/
           ls Payload/KeBiao.app/PlugIns
-          test -f Payload/KeBiao.app/SyncScript.js && test -f Payload/KeBiao.app/RoomScript.js
+          test -f Payload/KeBiao.app/SyncScript.js && test -f Payload/KeBiao.app/RoomScript.js && test -f Payload/KeBiao.app/LoginScript.js
           for p in Payload/KeBiao.app Payload/KeBiao.app/PlugIns/CourseWidget.appex; do
             test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $p/Info.plist)" = "$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)"
           done
@@ -54,7 +54,7 @@ jobs:
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
           TZ=Asia/Shanghai xcrun swiftc -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift Shared/WeekGridView.swift \
-            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift App/JWClient.swift Tests/main.swift -o logic-tests
+            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift App/JWClient.swift App/JWLogin.swift Tests/main.swift -o logic-tests
           TZ=Asia/Shanghai ./logic-tests
       - name: Render widget previews
         run: |
@@ -94,7 +94,7 @@ jobs:
               sleep 7
               xcrun simctl io "$DEV" screenshot "app-$tab-$look.png"
             done
-            for page in detail sync ops settings editor rules; do
+            for page in detail sync ops settings editor rules login; do
               xcrun simctl terminate "$DEV" com.kael.kebiao || true
               xcrun simctl launch "$DEV" com.kael.kebiao -demo -page $page -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
               sleep 6

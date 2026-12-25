@@ -13,6 +13,12 @@ import WebKit
     /// 当前在正方教务里、而且不是登录页：可以一键同步
     @Published var canSync = false
     @Published var syncing = false
+    /// 现在停在这个网站的登录页（没停在登录页 = nil）
+    @Published var loginHost: String?
+    @Published var hasSavedLogin = false
+    @Published var loggingIn = false
+    @Published var loginNote: String?
+    private var gate = LoginGate()
 
     /// 第 0 个是主页面，后面是网页用 window.open / target=_blank 打开的「新标签页」
     var tabs: [WKWebView] = []
@@ -33,6 +39,55 @@ import WebKit
               let js = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return try? await wv.callAsyncJavaScript(js, arguments: args, in: nil, contentWorld: .defaultClient) as? String
     }
+
+    // MARK: 自动登录
+
+    private struct Probe: Decodable { var form: Bool; var human: String; var tip: String }
+    private func login(_ mode: String, _ host: String, _ saved: SavedLogin? = nil) async -> Probe? {
+        guard let s = await runScript("LoginScript", ["mode": mode, "host": host, "user": saved?.user ?? "", "password": saved?.password ?? ""]),
+              let d = s.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(Probe.self, from: d)
+    }
+
+    /// 每次页面加载完看一眼是不是登录页；存过账号就自动填
+    func checkLogin() async {
+        guard let url = webView?.url, url.scheme == "https", let host = url.host, let p = await login("probe", host) else {
+            loginHost = nil; loggingIn = false; return
+        }
+        guard webView?.url?.host == host else { return } // 等结果时已经跳走了
+        let saved = p.form ? LoginVault.load(host) : nil
+        loginHost = p.form ? host : nil
+        hasSavedLogin = saved != nil
+        switch gate.next(host: host, form: p.form, saved: saved) {
+        case .none: loggingIn = false; if canSync { loginNote = nil }
+        case .offer: loggingIn = false; loginNote = nil
+        case .paused: loginNote = "上次自动登录没成功，已停用。改好密码，或自己登录。"
+        case .failed: fail(host, p.tip)
+        case .fill:
+            loggingIn = true; loginNote = nil
+            let r = await login("fill", host, saved)
+            if let h = r?.human, !h.isEmpty { loggingIn = false; loginNote = "账号密码填好了，\(h)，请你完成后点登录。"; return }
+            // 有些错误不会跳转页面，过一会儿还停在登录页、并且有提示，就算失败
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard loggingIn, webView?.url?.host == host else { return }
+            if let q = await login("probe", host), q.form, !q.tip.isEmpty { fail(host, q.tip) } else { loggingIn = false }
+        }
+    }
+    private func fail(_ host: String, _ tip: String) {
+        loggingIn = false
+        // 手动输错时不动保存的账号；只有自动登录失败才停用
+        if var v = LoginVault.load(host), v.paused != true { v.paused = true; LoginVault.save(v, host) }
+        loginNote = "自动登录没成功" + (tip.isEmpty ? "" : "：\(tip)") + "。不会再自动重试，免得账号被锁。"
+    }
+    /// 现在这个登录页的网址；正方的登录页去掉后面的时间参数
+    var loginPage: String? {
+        guard let u = webView?.url, var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
+        c.fragment = nil
+        if u.path.contains("login_slogin") { c.query = nil }
+        return c.string
+    }
+    /// 刚存好账号：再检查一次，马上登录
+    func retryLogin(_ host: String) { gate.reset(host); loginNote = nil; Task { await checkLogin() } }
 
     func sync() async -> SyncResult? {
         syncing = true
@@ -237,6 +292,7 @@ struct JWWebView: UIViewRepresentable {
         func webView(_ wv: WKWebView, didFinish navigation: WKNavigation!) {
             state.loading = false
             state.refresh()
+            if wv === state.webView { Task { await self.state.checkLogin() } }
             // 课表常常是加载完再用 JS 画出来的，稍等一下再读
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.state.scrapeNow() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { self.state.scrapeNow() }
@@ -274,6 +330,10 @@ struct WebImportView: View {
     @State private var toast: String?
     @State private var synced: SyncBox?
     @State private var showRooms = false
+    @State private var loginForm: SavedLoginsView.HostBox?
+    @AppStorage("jwAutoSync") private var autoSync = true
+    /// 每次打开只自动同步一次
+    @State private var autoSynced = false
 
     var body: some View {
         NavigationStack {
@@ -300,6 +360,9 @@ struct WebImportView: View {
                                 if let wv = state.webView { state.close(wv) }
                             }
                         }
+                        if let h = state.loginHost, state.hasSavedLogin {
+                            Button("修改自动登录的账号") { loginForm = .init(id: h) }
+                        }
                         if !state.currentURL.isEmpty {
                             Button("把当前页设为默认") { savedURL = state.currentURL }
                         }
@@ -317,6 +380,13 @@ struct WebImportView: View {
             }
             .sheet(item: $synced) { SyncPreview(result: $0.result) { dismiss() }.environmentObject(model) }
             .sheet(isPresented: $showRooms) { RoomFinder(state: state).environmentObject(model) }
+            .sheet(item: $loginForm) { h in AutoLoginForm(host: h.id, page: state.loginPage) { state.retryLogin(h.id) } }
+            // 存过账号的，登录进去后直接开始同步
+            .onChange(of: state.canSync) { _, ok in
+                guard ok, autoSync, !autoSynced, !LoginVault.hosts().isEmpty else { return }
+                autoSynced = true
+                startSync()
+            }
             .onAppear {
                 input = savedURL
                 if let u = normalized(savedURL) { loadURL = u }
@@ -347,7 +417,7 @@ struct WebImportView: View {
         VStack(alignment: .leading, spacing: 14) {
             Label("怎么导入", systemImage: "wand.and.stars").font(.title3.bold())
             Text("1. 在上面输入学校教务系统的网址并打开")
-            Text("2. 正常登录（账号密码只在网页里输入，App 不保存）")
+            Text("2. 正常登录。想以后不用再输，点底部的「以后自动登录」，账号只存在这台手机里")
             Text("3. 登录后点底部的「一键同步」，课表（含下学期）、考试、成绩、调课通知和节次时间会一起取回来")
             Text("一键同步支持新版正方。其他教务系统请打开课表页面，识别到课程后点「导入」。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -366,6 +436,7 @@ struct WebImportView: View {
                     .glassCapsule()
                     .transition(.opacity)
             }
+            if state.loginHost != nil || state.loggingIn { loginBar }
             if state.canSync {
                 HStack(spacing: 10) {
                     Button { startSync() } label: {
@@ -421,6 +492,24 @@ struct WebImportView: View {
         .padding(.bottom, 8)
         .animation(.spring, value: state.found.count)
         .animation(.spring, value: state.foundExams.count)
+    }
+
+    @ViewBuilder private var loginBar: some View {
+        VStack(spacing: 10) {
+            if state.loggingIn {
+                HStack(spacing: 8) { ProgressView(); Text("正在自动登录…") }.font(.subheadline)
+            } else {
+                if let n = state.loginNote { Text(n).font(.footnote).multilineTextAlignment(.center) }
+                if let h = state.loginHost, !state.hasSavedLogin || state.loginNote?.contains("没成功") == true {
+                    Button { loginForm = .init(id: h) } label: {
+                        Text(state.hasSavedLogin ? "修改账号密码" : "以后自动登录").frame(maxWidth: .infinity)
+                    }
+                    .glassButtonStyle(prominent: true).controlSize(.large)
+                }
+            }
+        }
+        .padding(state.loggingIn || state.loginNote != nil ? 14 : 0)
+        .modifier(CardIf(on: state.loggingIn || state.loginNote != nil, radius: 22))
     }
 
     private func startSync() {
