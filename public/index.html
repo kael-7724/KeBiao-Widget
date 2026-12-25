@@ -14,12 +14,12 @@
 <meta name="theme-color" content="#1a2cc4" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/touch.png">
-<link rel="preload" href="/fonts/sans-black.woff2?v=02d47891" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/sans-black.woff2?v=dbe00b88" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Grotesk;src:url(/fonts/grotesk.woff2?v=abd60509) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Reader;src:url(/fonts/newsreader.woff2?v=e599ceb4) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=96e012e2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=02d47891) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-regular.woff2?v=0fe365d1) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Hei;src:url(/fonts/sans-black.woff2?v=dbe00b88) format("woff2");font-weight:900;font-display:swap}
 :root{color-scheme:light dark;
   --paper:#f4f6fb;--text:#0d1020;--soft:#545a72;--pen:#1f36e6;--cell:#e3e7f3;--block:#0d1020;--on:#f4f6fb;--past:#c3c9dd;--onpast:#545a72;
   --pad:clamp(26px,7vw,112px)}
@@ -98,6 +98,7 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
 .log li{display:grid;grid-template-columns:11em 1fr;gap:4px 32px;padding-bottom:clamp(34px,5.4vh,56px)}
 .log time,.log span{color:var(--soft)}
 .log p{font-size:clamp(19px,1.7vw,24px);line-height:1.55}
+.log p+p{margin-top:.7em}
 .log .next p{font-weight:900}
 .log .next span{color:var(--pen)}
 .idea{padding-top:clamp(40px,9vh,110px)}
@@ -201,7 +202,11 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
     <li><time datetime="2026-12-10">12 月 10 日</time><p>课表学会看截图，自己认出日程。</p></li>
     <li><time datetime="2026-12-16">12 月 16 日</time><p>手迹开始写字，网页、iPhone、安卓平板都有。</p></li>
     <li><time datetime="2026-12-17">12 月 17 日</time><p>手迹学会画图，电路图也像手画的。</p></li>
-    <li><time datetime="2026-12-23">12 月 23 日</time><p>画了这条线，也就是你在看的这个网站。</p></li>
+    <li><time datetime="2026-12-18">12 月 18 日</time><div><p>手迹写完的纸还能再改。点中哪个字，就挪哪个字，空出来的地方可以补上。</p></div></li>
+    <li><time datetime="2026-12-22">12 月 22 日</time><div><p>手迹的公式里，也能单独挑出一个字来改。iPhone 和安卓平板跟着升到 2.1。</p></div></li>
+    <li><time datetime="2026-12-23">12 月 23 日</time><div><p>画了这条线，也就是你在看的这个网站。</p><p>Gist 的 iPhone 版重写了一遍，不再是套了壳的网页。词组本也能拿来翻卡了。</p></div></li>
+    <li><time datetime="2026-12-24">12 月 24 日</time><div><p>手迹可以登录了，网页、iPhone、安卓平板上的稿子互通。</p><p>课表 2.0。放得下好几个学期，能一键跟教务系统同步。</p><p>Gist 有了安卓版，手机和平板都能用。</p><p>做了个查 IP 干不干净的小网站，一次问 32 个来源。</p><p>手迹和课表换上黑白的新图标，跟 Gist 凑成一套。</p></div></li>
+    <li><time datetime="2026-12-25">12 月 25 日</time><div><p>课表会自己登录教务系统了，大约每半天看一次有没有新成绩、调课和考试。</p><p>查 IP 的小工具也有了 iPhone 版。</p></div></li>
     <li class="next"><span>下一个</span><p>还没想好。也许是你的灵感。</p></li>
   </ol>
 </section>

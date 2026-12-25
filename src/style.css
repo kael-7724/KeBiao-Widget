@@ -80,6 +80,7 @@ h2.mid{white-space:nowrap;font-size:clamp(40px,6vw,88px);line-height:1.12;letter
 .log li{display:grid;grid-template-columns:11em 1fr;gap:4px 32px;padding-bottom:clamp(34px,5.4vh,56px)}
 .log time,.log span{color:var(--soft)}
 .log p{font-size:clamp(19px,1.7vw,24px);line-height:1.55}
+.log p+p{margin-top:.7em}
 .log .next p{font-weight:900}
 .log .next span{color:var(--pen)}
 .idea{padding-top:clamp(40px,9vh,110px)}
