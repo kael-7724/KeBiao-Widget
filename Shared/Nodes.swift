@@ -39,9 +39,9 @@ struct NodeBoard: Codable, Equatable {
 
     /// 示例（文档专用的保留 IP 段，不是真实地址）
     static func sample(now: Date = Date()) -> NodeBoard {
-        let d: [(String, Double?, Double?)] = [("日本 东京", 48, 92), ("新加坡", 76, 88), ("中国香港", 31, 64), ("美国 洛杉矶", 162, 81), ("韩国 首尔", 57, 90),
-                                               ("德国 法兰克福", 214, 77), ("英国 伦敦", 208, nil), ("日本 大阪", 52, 85), ("加拿大 多伦多", 231, 70), ("澳大利亚 悉尼", 143, 95)]
-        return NodeBoard(updated: now.addingTimeInterval(-720).timeIntervalSince1970 * 1000, labels: ["延迟", "评分"], units: ["ms", ""],
+        let d: [(String, Double?, Double?)] = [("日本 东京", 95, 92), ("新加坡", 91, 88), ("中国香港", 72, 64), ("美国 洛杉矶", 78, 81), ("韩国 首尔", 86, 90),
+                                               ("德国 法兰克福", 83, 77), ("英国 伦敦", 80, nil), ("日本 大阪", 89, 85), ("加拿大 多伦多", 74, 70), ("澳大利亚 悉尼", 100, 95)]
+        return NodeBoard(updated: now.addingTimeInterval(-720).timeIntervalSince1970 * 1000, labels: ["评分 1", "评分 2"], units: ["", ""],
                          rows: d.enumerated().map { i, x in Row(no: "\(i + 1)", ips: i == 3 ? ["198.51.100.24", "198.51.100.25"] : ["203.0.113.\(17 * i + 8)"], place: x.0, a: x.1, b: x.2) })
     }
 }
@@ -207,7 +207,7 @@ struct NodeBoardView: View {
                         .font(.system(size: 11.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                     Spacer(minLength: 2)
                     Text(NodeBoard.number(r.a)).frame(width: 27, alignment: .trailing)
-                    Text(NodeBoard.number(r.b)).foregroundStyle(th.fg.opacity(0.55)).frame(width: 27, alignment: .trailing)
+                    Text(NodeBoard.number(r.b)).frame(width: 27, alignment: .trailing)
                 }
                 .font(.system(size: 12.5, weight: .bold, design: .rounded).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)

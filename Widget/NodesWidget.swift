@@ -48,7 +48,7 @@ struct NodesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NodesWidget", provider: NodesProvider()) { NodesWidgetView(entry: $0) }
             .configurationDisplayName("节点")
-            .description("Muse 每小时更新的编号、IP、位置和两个数字")
+            .description("Muse 每小时更新的编号、IP、位置和两个评分")
             .supportedFamilies(families)
     }
 }

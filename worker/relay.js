@@ -6,7 +6,7 @@
 // 请求头：Authorization: Bearer <密钥>
 //
 //   POST /relay/nodes   Muse 投递，整份替换上一次的
-//     {"labels":["延迟","纯净度"], "units":["ms",""],            ← 两个数字的名称和单位，可省略
+//     {"labels":["评分 1","评分 2"],                              ← 两个评分的名称，可省略
 //      "rows":[{"no":1, "ip":"203.0.113.7", "place":"日本 东京", "a":82, "b":35}, …]}
 //     ip 可以是一个字符串，也可以是数组；a、b 没有值时写 null
 //   GET  /relay/nodes   App 来取：上面这些 + updated（毫秒时间戳）
@@ -88,7 +88,7 @@ function clean(b) {
     return { no, ips, place: str(r.place, 40, `${at}的 place（位置）`), a: num(r.a, `${at}的 a`), b: num(r.b, `${at}的 b`) };
   });
   const pair = (v, max) => [0, 1].map(i => Array.isArray(v) && typeof v[i] === "string" ? v[i].trim().slice(0, max) : "");
-  return { updated: Date.now(), labels: pair(b.labels, 8), units: pair(b.units, 5), rows };
+  return { updated: Date.now(), labels: pair(b.labels, 8).map((x, i) => x || `评分 ${i + 1}`), units: pair(b.units, 5), rows };
 }
 function str(v, max, label) {
   const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
@@ -98,7 +98,7 @@ function str(v, max, label) {
 function num(v, label) {
   if (v === null || v === undefined) return null;
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
-  if (!Number.isFinite(n)) throw new Refuse(400, `${label}要写数字（单位放在 units 里），没有值就写 null`);
+  if (!Number.isFinite(n)) throw new Refuse(400, `${label}（评分）要写纯数字，不带单位或「/100」，没有值就写 null`);
   return n;
 }
 
@@ -160,12 +160,12 @@ $("msg").textContent=\`帮我建一个自定义连接器，叫「课表投递」
 密钥请存进你的安全凭据里，不要写在代码或对话里，需要时向我要。
 
 请求内容（每次都把 10 组全部发来，会整份替换上一次的）：
-{"labels":["第一个数字的名称","第二个数字的名称"],
- "units":["第一个数字的单位","第二个数字的单位"],
- "rows":[{"no":1,"ip":"203.0.113.7","place":"日本 东京","a":82,"b":35}]}
+{"labels":["评分 1","评分 2"],
+ "rows":[{"no":1,"ip":"203.0.113.7","place":"日本 东京","a":92,"b":85}]}
 
-no 是几号，ip 是这一号的 IP 地址（有多个就写成数组），place 是位置，a 和 b 是那两个数字。
-名称最多 8 个字，单位最多 5 个字，没有单位就写空字符串；a 或 b 没有值时写 null。只发真实查到的数据，不要编。
+no 是几号，ip 是这一号的 IP 地址（有多个就写成数组），place 是位置，a 和 b 是两个评分，只写数字。
+labels 是两个评分的名称，每个最多 8 个字；如果两个评分来自不同的网站，就写网站名，并且每次顺序保持一致。
+a 或 b 没有值时写 null。只发真实查到的数据，不要编。
 
 返回 "ok":true 才算成功。返回 400 时按 error 里的说明改好再发；其他错误隔一分钟重试，最多 3 次。
 建好后先投一次，把返回结果给我看。\`;
