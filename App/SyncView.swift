@@ -71,7 +71,7 @@ struct SyncPreview: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("写入") {
                         let fill = fillHolidays && !Holidays.isFilled(model.timetable)
-                        JWCheck.clear(); model.jwNews = nil
+                        JWCheck.synced(); model.jwNews = nil
                         if JWCheck.enabled { InboxClient.requestNotificationPermission() }
                         model.change("已同步教务") { t in
                             t = SyncMerge.merge(result, into: t, keepEdits: keepEdits, usePeriods: usePeriods).0

@@ -238,7 +238,6 @@ struct ReminderSettings: View {
     @AppStorage("remindDeadline") private var deadline = false
     @AppStorage("jwCheck") private var jwCheck = true
     @AppStorage("jwCheckStatus") private var jwStatus = ""
-    @State private var checking = false
     @State private var denied = false
 
     var body: some View {
@@ -246,14 +245,8 @@ struct ReminderSettings: View {
             Section {
                 Toggle("教务有更新时通知我", isOn: $jwCheck).tint(.switchOn)
                 if jwCheck, JWCheck.base != nil {
-                    Button(checking ? "正在检查…" : "现在检查一次") {
-                        checking = true
-                        Task {
-                            await JWCheck.run(model.timetable, notify: false)
-                            model.jwNews = JWCheck.pending; checking = false
-                        }
-                    }
-                    .disabled(checking)
+                    Button(model.jwChecking ? "正在检查…" : "现在检查一次") { Task { await model.checkJWNow() } }
+                        .disabled(model.jwChecking)
                 }
                 NavigationLink("准点检查（用快捷指令）") { ShortcutGuide() }
             } footer: {

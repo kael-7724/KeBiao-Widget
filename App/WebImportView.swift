@@ -95,6 +95,7 @@ import WebKit
         let page = webView?.url
         guard let text = await runScript("SyncScript"), let r = SyncResult.parse(text) else { return nil }
         JWCheck.remember(page)
+        JWCheck.loggedIn()
         return r
     }
 

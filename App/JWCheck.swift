@@ -18,10 +18,12 @@ enum JWCheck {
     }
 
     static var last: Date? { d.object(forKey: "jwCheckLast") as? Date }
+    static var tried: Date? { d.object(forKey: "jwCheckTried") as? Date }
     static var status: String { d.string(forKey: "jwCheckStatus") ?? "" }
+    /// 上次没查成，而且要用户自己登录一次才行（不是断网）
+    static var needsLogin: Bool { d.bool(forKey: "jwCheckNeedsLogin") }
     /// 满半天，而且离上次尝试至少两小时（没查成时不会一直重试）
     static func due(_ now: Date = Date()) -> Bool {
-        let tried = d.object(forKey: "jwCheckTried") as? Date
         return enabled && base != nil && (last.map { now.timeIntervalSince($0) >= interval } ?? true) && (tried.map { now.timeIntervalSince($0) >= 2 * 3600 } ?? true)
     }
     static var nextDue: Date { (last ?? Date()).addingTimeInterval(interval) }
@@ -32,6 +34,14 @@ enum JWCheck {
     private static var file: URL { TimetableStore.localURL.deletingLastPathComponent().appendingPathComponent("jw-pending.json") }
     static var pending: Pending? { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) } }
     static func clear() { try? FileManager.default.removeItem(at: file) }
+    /// 刚在 App 里同步并写入：等于查过一次，登录也是好的
+    static func synced() {
+        clear()
+        d.set(Date(), forKey: "jwCheckLast"); d.set(Date(), forKey: "jwCheckTried")
+        d.set(false, forKey: "jwCheckNeedsLogin"); d.set("已同步", forKey: "jwCheckStatus")
+    }
+    /// 网页里已经登录成功：按钮从「去登录」变回「检查更新」
+    static func loggedIn() { d.set(false, forKey: "jwCheckNeedsLogin") }
 
     // MARK: 检查
 
@@ -40,6 +50,7 @@ enum JWCheck {
     static func run(_ t: Timetable, notify: Bool) async -> Bool {
         guard let base, t.lastSync != nil else { return false }
         d.set(Date(), forKey: "jwCheckTried")
+        d.set(true, forKey: "jwCheckNeedsLogin") // 查成了或只是断网，下面会改回来
         let cfg = URLSessionConfiguration.ephemeral
         for c in await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         where base.host.map({ $0 == c.domain || $0.hasSuffix("." + c.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) }) == true {
@@ -56,6 +67,7 @@ enum JWCheck {
             }
             guard let r = SyncResult.parse(text) else { throw JWClient.Problem.needsLogin }
             d.set(Date(), forKey: "jwCheckLast")
+            d.set(false, forKey: "jwCheckNeedsLogin")
             let lines = SyncMerge.news(r, against: t)
             d.set(lines.isEmpty ? "没有更新" : "有 \(lines.count) 项更新", forKey: "jwCheckStatus")
             if lines.isEmpty { clear() } else {
@@ -67,6 +79,7 @@ enum JWCheck {
             d.set("登录过期了，没查成。存一个自动登录的账号，以后就能自己查", forKey: "jwCheckStatus")
         } catch {
             d.set("网络不通，没查成", forKey: "jwCheckStatus")
+            d.set(false, forKey: "jwCheckNeedsLogin")
         }
         return false
     }
@@ -107,6 +120,49 @@ enum JWCheck {
         c.sound = .default
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "jw-news", content: c, trigger: nil))
         d.set(Array((Array(told) + fresh).suffix(300)), forKey: "jwNotified")
+    }
+}
+
+/// 「今天」页上的一行：上次什么时候查的、结果怎样，点一下马上查
+struct JWCheckRow: View {
+    @EnvironmentObject var model: TimetableModel
+    /// 打开教务网页（同步或登录）
+    var openSync: () -> Void
+    @AppStorage("jwCheckStatus") private var status = ""
+
+    private var synced: Bool { TimetableModel.demo || (JWCheck.base != nil && model.timetable.lastSync != nil) }
+    private var needsLogin: Bool { !TimetableModel.demo && JWCheck.needsLogin }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("教务更新").font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button {
+                if synced && !needsLogin { Task { await model.checkJWNow() } } else { openSync() }
+            } label: {
+                HStack(spacing: 6) {
+                    if model.jwChecking { ProgressView().controlSize(.small) }
+                    Text(model.jwChecking ? "检查中" : (!synced ? "去同步" : (needsLogin ? "去登录" : "检查更新")))
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+            .glassButtonStyle()
+            .disabled(model.jwChecking)
+        }
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 11)
+        .glassCard(cornerRadius: 20)
+    }
+
+    private var detail: String {
+        if TimetableModel.demo { return "今天 12:05：没有更新" }
+        if !synced { return "同步一次后，就能在这里查有没有更新" }
+        if model.jwChecking { return "正在看成绩、调课、考试和课表" }
+        guard let t = JWCheck.tried, !status.isEmpty else { return "还没查过" }
+        let day = Calendar.current.isDateInToday(t) ? "今天" : (Calendar.current.isDateInYesterday(t) ? "昨天" : t.cnDay)
+        return "\(day) \(t.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))：\(status)"
     }
 }
 

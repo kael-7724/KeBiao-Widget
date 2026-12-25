@@ -34,6 +34,7 @@ extension Color {
     @Published var undo: Undo?
     /// 后台查到、还没确认的教务更新
     @Published var jwNews: JWCheck.Pending?
+    @Published var jwChecking = false
     private var saveTask: Task<Void, Never>?
     private var dirty = false
 
@@ -78,6 +79,16 @@ extension Color {
         guard let u = undo else { return }
         timetable = u.previous
         withAnimation(.snappy) { undo = nil }
+    }
+
+    /// 马上去教务看一次有没有更新
+    func checkJWNow() async {
+        guard !jwChecking, !Self.demo else { return }
+        jwChecking = true
+        defer { jwChecking = false }
+        // 单独开一个任务：下拉刷新的手势结束时不会把检查中断
+        await Task { _ = await JWCheck.run(timetable, notify: false) }.value
+        withAnimation { jwNews = JWCheck.pending }
     }
 
     var maxPeriod: Int { max(timetable.periods.map(\.index).max() ?? 12, 1) }
@@ -160,7 +171,7 @@ struct RootView: View {
         guard !TimetableModel.demo else { return }
         model.jwNews = JWCheck.pending
         guard JWCheck.due() else { return }
-        Task { if await JWCheck.run(model.timetable, notify: false) { withAnimation { model.jwNews = JWCheck.pending } } }
+        Task { await model.checkJWNow() }
     }
 
     /// 口令或地址变了，就告诉节点小组件

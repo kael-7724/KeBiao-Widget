@@ -19,6 +19,7 @@ struct TodayView: View {
                         header(now)
                         JWNewsCard()
                         if model.timetable.terms.allSatisfy({ $0.courses.isEmpty }) { syncButton }
+                        else { JWCheckRow { showSync = true } }
                         dayList(now, now: now)
                         exams(now)
                         let tomorrow = cal.date(byAdding: .day, value: 1, to: now)!
@@ -29,6 +30,7 @@ struct TodayView: View {
                     .padding()
                     .padding(.bottom, 40)
                 }
+                .refreshable { await model.checkJWNow() }
             }
             .background(AppBackground())
             .navigationTitle("今天")
