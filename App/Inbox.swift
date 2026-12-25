@@ -74,9 +74,11 @@ enum InboxClient {
     // MARK: 后台检查 + 本地通知
 
     static func scheduleRefresh() {
-        guard enabled || Reminders.enabled else { return }
+        let jw = JWCheck.enabled && JWCheck.base != nil
+        guard enabled || Reminders.enabled || jw else { return }
         let req = BGAppRefreshTaskRequest(identifier: refreshTaskID)
-        req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        let soon = Date(timeIntervalSinceNow: 15 * 60)
+        req.earliestBeginDate = enabled ? soon : (jw ? max(soon, JWCheck.nextDue) : Date(timeIntervalSinceNow: 6 * 3600))
         try? BGTaskScheduler.shared.submit(req)
     }
 
@@ -88,6 +90,7 @@ enum InboxClient {
     static func backgroundCheck() async {
         scheduleRefresh()
         Reminders.reschedule(TimetableStore.load())
+        if JWCheck.due() { await JWCheck.run(TimetableStore.load(), notify: true) }
         guard enabled, let items = try? await fetch(), !items.isEmpty else { return }
         var notified = Set(UserDefaults.standard.stringArray(forKey: "inboxNotified") ?? [])
         let fresh = items.filter { !notified.contains($0.id) }

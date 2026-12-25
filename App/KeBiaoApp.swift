@@ -32,6 +32,8 @@ extension Color {
 
     @Published var timetable: Timetable { didSet { scheduleSave() } }
     @Published var undo: Undo?
+    /// 后台查到、还没确认的教务更新
+    @Published var jwNews: JWCheck.Pending?
     private var saveTask: Task<Void, Never>?
     private var dirty = false
 
@@ -124,11 +126,11 @@ struct RootView: View {
             else if let p = AdjustCode.parse(url.absoluteString) { offer(PendingOps(payload: p)) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshInbox(); Reminders.reschedule(model.timetable) }
+            if phase == .active { refreshInbox(); checkJW(); Reminders.reschedule(model.timetable) }
             if phase != .active { model.flush(); shareFeed() }
             if phase == .background { InboxClient.scheduleRefresh() }
         }
-        .task { refreshInbox(); shareFeed() }
+        .task { refreshInbox(); shareFeed(); checkJW() }
         .modifier(DemoSheet())
         .environment(\.offerOps, OfferOps { offer($0) })
     }
@@ -151,6 +153,14 @@ struct RootView: View {
     }
     private func showNext() {
         if !queue.isEmpty { pending = queue.removeFirst() }
+    }
+
+    /// 打开 App 时：先显示后台查到的；离上次满半天了就顺便查一次
+    private func checkJW() {
+        guard !TimetableModel.demo else { return }
+        model.jwNews = JWCheck.pending
+        guard JWCheck.due() else { return }
+        Task { if await JWCheck.run(model.timetable, notify: false) { withAnimation { model.jwNews = JWCheck.pending } } }
     }
 
     /// 口令或地址变了，就告诉节点小组件

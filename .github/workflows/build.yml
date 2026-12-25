@@ -54,7 +54,7 @@ jobs:
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
           TZ=Asia/Shanghai xcrun swiftc -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift Shared/WeekGridView.swift \
-            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift Tests/main.swift -o logic-tests
+            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift App/JWClient.swift Tests/main.swift -o logic-tests
           TZ=Asia/Shanghai ./logic-tests
       - name: Render widget previews
         run: |

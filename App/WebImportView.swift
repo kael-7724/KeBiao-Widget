@@ -37,8 +37,10 @@ import WebKit
     func sync() async -> SyncResult? {
         syncing = true
         defer { syncing = false }
-        guard let text = await runScript("SyncScript") else { return nil }
-        return SyncResult.parse(text)
+        let page = webView?.url
+        guard let text = await runScript("SyncScript"), let r = SyncResult.parse(text) else { return nil }
+        JWCheck.remember(page)
+        return r
     }
 
     func goBack() {

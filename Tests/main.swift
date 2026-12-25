@@ -129,5 +129,58 @@ check(NodeFeed.nextCheck(after: nd, now: nt.addingTimeInterval(60)) == nt.adding
       && NodeFeed.nextCheck(after: nd, now: nt.addingTimeInterval(9000)) == nt.addingTimeInterval(10800), "小组件在下一份到达后去取，迟到了每半小时看一次")
 check(NodeFeed.parse(#"{"ok":false,"error":"密钥不对"}"#.data(using: .utf8)!) == nil, "出错的返回不会当成数据")
 
+// --- 半天检查：和手机里的比，找出更新
+let quiet = SyncMerge.merge(r, into: local, now: now).0
+check(SyncMerge.news(r, against: quiet, now: now).isEmpty, "没有变化时不通知")
+var older = quiet
+older.grades?.removeAll { $0.name == "体育" }; older.notices = []; older.exams?.removeAll { $0.name == "甲课" }
+let nw = SyncMerge.news(r, against: older, now: now)
+check(nw.contains("新成绩：体育") && nw.contains("调课提醒") && nw.contains { $0.hasPrefix("新考试：甲课 01-05") } && nw.count == 3, "新成绩、新通知、新考试都能发现")
+check(!nw.joined().contains("良"), "通知里不写分数")
+var moved = quiet
+if let i = moved.exams?.firstIndex(where: { $0.name == "甲课" }) { moved.exams![i].location = "主校区 C1" }
+check(SyncMerge.news(r, against: moved, now: now).first?.hasPrefix("考试有变：甲课") == true, "考试换地方能发现")
+var fewer = quiet; fewer.terms[0].courses.removeAll { $0.name == "旧课" }
+check(SyncMerge.news(r, against: fewer, now: now) == ["课表有 1 处变动"], "课表变动能发现")
+
+// --- 后台取数据：用假服务器走一遍
+final class FakeJW: URLProtocol {
+    nonisolated(unsafe) static var expired = false
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var body = ""
+        if let s = request.httpBodyStream { s.open(); var b = [UInt8](repeating: 0, count: 4096); while case let n = s.read(&b, maxLength: 4096), n > 0 { body += String(decoding: b[0..<n], as: UTF8.self) } }
+        let u = request.url!.absoluteString
+        var t = "{\"items\":[]}"
+        if FakeJW.expired { t = "<html>登录</html>" }
+        else if u.contains("cxXsgrkb") {
+            t = body.contains("xqm=3") ? #"{"qsxqj":"7","kbList":[{"kcmc":"甲课","cdmc":"A101","xqmc":"主校区","xqj":"3","jcs":"3-4","zcd":"1-8周"}],"sjkList":[]}"# : #"{"kbList":[],"sjkList":[]}"#
+        } else if u.contains("xskbcxMobile") { t = #"{"rqazcList":[{"xqj":7,"rq":"2026-08-30"},{"xqj":1,"rq":"2026-08-31"}]}"# }
+        else if u.contains("initMenu") { t = "<a onclick=\"clickMenu('N9','/design/viewFunc_x.html','【学生】考试信息查询','null')\">" }
+        else if u.contains("viewFunc_x") { t = "func_widget_guid = 'EC4C2CEBA4825066E0530100007FBC11'" }
+        else if u.contains("funcData") && u.contains("EC4C2CEB") { t = #"{"items":[{"sjbh":"甲课(1)","kssj":"2027-01-05(14:00-16:00)","ksdd":"B2"}]}"# }
+        else if u.contains("cxXsgrcj") { t = #"{"items":[{"kcmc":"微积分","xnmmc":"2025-2026","xqmmc":"1","xf":"5.0","cj":"88","jd":"3.8","xh":"不该带出来"}]}"# }
+        else if u.contains("cxDbsy") { t = "\"没有访问权限\"" }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: t.data(using: .utf8)!); client?.urlProtocolDidFinishLoading(self)
+    }
+}
+func fetchFake() -> Result<String, Error> {
+    let cfg = URLSessionConfiguration.ephemeral; cfg.protocolClasses = [FakeJW.self]
+    let c = JWClient(base: URL(string: "https://jw.example.edu.cn/jwglxt")!, session: URLSession(configuration: cfg)), when = now
+    let sem = DispatchSemaphore(value: 0); nonisolated(unsafe) var out: Result<String, Error> = .failure(JWClient.Problem.offline)
+    Task.detached { do { out = .success(try await c.fetch(now: when)) } catch { out = .failure(error) }; sem.signal() }
+    sem.wait(); return out
+}
+let bg = try? fetchFake().get(), br = bg.flatMap(SyncResult.parse)
+check(br?.terms.count == 1 && br?.terms[0].week1Monday == day("2026-08-31") && br?.terms[0].raws.first?.name == "甲课", "后台能取到课表和第 1 周日期")
+check(br?.exams?.first?.name == "甲课" && br?.grades?.first?.score == "88", "后台能取到考试（学校自定义页面）和成绩")
+check(br?.notices == nil && br?.errors == ["通知"] && bg?.contains("不该带出来") == false, "某一项没权限时跳过，不带学号")
+FakeJW.expired = true
+if case .failure(JWClient.Problem.needsLogin) = fetchFake() { check(true, "登录过期能认出来") } else { check(false, "登录过期能认出来") }
+check(JWClient.terms(now: day("2027-01-10")).map { $0.xnm + "-" + $0.xqm } == ["2026-3", "2026-12"] && JWClient.terms(now: day("2027-03-10")).map { $0.xnm + "-" + $0.xqm } == ["2026-12", "2027-3"], "学期推算")
+
 print(failed == 0 ? "全部通过" : "失败 \(failed) 项")
 exit(failed == 0 ? 0 : 1)

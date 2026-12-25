@@ -17,6 +17,7 @@ struct TodayView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         header(now)
+                        JWNewsCard()
                         if model.timetable.terms.allSatisfy({ $0.courses.isEmpty }) { syncButton }
                         dayList(now, now: now)
                         exams(now)
@@ -219,15 +220,10 @@ struct ExamRow: View {
 
 struct NoticeRow: View {
     let notice: Notice
-    /// 去掉通知里每条都一样的套话
-    private var text: String {
-        notice.text.replacingOccurrences(of: "调课或换教室或换教师提醒:", with: "")
-            .replacingOccurrences(of: "，请各位同学相互告知！", with: "")
-    }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(notice.time.prefix(16)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            Text(text).font(.subheadline)
+            Text(notice.shortText).font(.subheadline)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)

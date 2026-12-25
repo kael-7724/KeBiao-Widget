@@ -150,6 +150,27 @@ enum SyncMerge {
         return (t, diff)
     }
 
+    /// 和手机里的比，有哪些值得通知的更新。成绩只写课名，不写分数
+    static func news(_ r: SyncResult, against t: Timetable, now: Date = Date()) -> [String] {
+        let diff = merge(r, into: t, now: now).1
+        var out = diff.newGrades.map { "新成绩：\($0.name)" }
+        if let new = r.exams {
+            for e in new where e.end > now {
+                let when = "\(Adjustment.key(e.start).dropFirst(5)) \(e.timeText)" + (e.room.isEmpty ? "" : " \(e.room)")
+                let old = (t.exams ?? []).filter { $0.name == e.name }
+                if old.isEmpty { out.append("新考试：\(e.name) \(when)") }
+                else if !old.contains(where: { $0.start == e.start && $0.end == e.end && $0.room == e.room && ($0.seat ?? "") == (e.seat ?? "") }) { out.append("考试有变：\(e.name) \(when)") }
+            }
+        }
+        if let had = t.notices, let new = r.notices {
+            let ids = Set(had.map(\.id))
+            out += new.filter { !ids.contains($0.id) }.map(\.shortText)
+        }
+        let n = diff.added.count + diff.removed.count
+        if n > 0 { out.append("课表有 \(n) 处变动") }
+        return out
+    }
+
     /// 教务来的考试整体更新；手动 / AI 加的保留（和教务里同名同一天的除外）
     static func mergeExams(_ new: [Exam], old: [Exam]) -> [Exam] {
         let names = Set(new.map(\.name))

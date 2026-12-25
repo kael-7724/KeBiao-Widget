@@ -224,6 +224,10 @@ struct Grade: Codable, Hashable, Identifiable {
 struct Notice: Codable, Hashable, Identifiable {
     var time: String
     var text: String
+    /// 去掉通知里每条都一样的套话
+    var shortText: String {
+        text.replacingOccurrences(of: "调课或换教室或换教师提醒:", with: "").replacingOccurrences(of: "，请各位同学相互告知！", with: "")
+    }
     var id: String { time + text }
 }
 

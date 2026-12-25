@@ -235,10 +235,29 @@ struct ReminderSettings: View {
     @AppStorage("remindClass") private var lead = 0
     @AppStorage("remindExam") private var exam = false
     @AppStorage("remindDeadline") private var deadline = false
+    @AppStorage("jwCheck") private var jwCheck = true
+    @AppStorage("jwCheckStatus") private var jwStatus = ""
+    @State private var checking = false
     @State private var denied = false
 
     var body: some View {
         Form {
+            Section {
+                Toggle("教务有更新时通知我", isOn: $jwCheck).tint(.switchOn)
+                if jwCheck, JWCheck.base != nil {
+                    Button(checking ? "正在检查…" : "现在检查一次") {
+                        checking = true
+                        Task {
+                            await JWCheck.run(model.timetable, notify: false)
+                            model.jwNews = JWCheck.pending; checking = false
+                        }
+                    }
+                    .disabled(checking)
+                }
+            } footer: {
+                Text("大约每半天看一次新成绩、调课通知、考试和课表变动，具体时间由系统决定。"
+                     + (JWCheck.base == nil ? "先从教务同步一次才会开始。" : (jwStatus.isEmpty ? "" : "\n上次：" + (JWCheck.last.map { $0.cnDay + " " + $0.formatted(date: .omitted, time: .shortened) + "，" } ?? "") + jwStatus)))
+            }
             Section {
                 Picker("课前提醒", selection: $lead) {
                     Text("关").tag(0)
@@ -257,6 +276,7 @@ struct ReminderSettings: View {
         .onChange(of: lead) { changed() }
         .onChange(of: exam) { changed() }
         .onChange(of: deadline) { changed() }
+        .onChange(of: jwCheck) { _, on in if on { Task { denied = !(await Reminders.requestPermission()) } } }
     }
 
     private func changed() {
