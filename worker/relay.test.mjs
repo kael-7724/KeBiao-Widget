@@ -1,5 +1,5 @@
-// 本地测试：npx wrangler dev 之后运行  node relay.test.mjs http://localhost:8799 <Muse 密钥> <课表口令>
-const [base, W, T] = process.argv.slice(2);
+// 本地测试：npx wrangler dev 之后运行  node relay.test.mjs http://localhost:8799 <Muse 密钥> <课表口令> <只读密钥>
+const [base, W, T, R] = process.argv.slice(2);
 let bad = 0;
 const check = (ok, name) => { console.log((ok ? "✓ " : "✗ ") + name); if (!ok) bad++; };
 const call = async (method, path, key, body) => {
@@ -28,6 +28,13 @@ check(await why({ rows: [row(1), row(1)] }, "第 2 组") && await why({ rows: [r
 check((await put(JSON.stringify({ rows: ten, x: "x".repeat(300000) }))).s === 413, "太大被拒");
 check((await call("GET", "/relay/nodes", T)).j.rows.length === 2, "投错了不影响上一份");
 check((await call("POST", "/relay/put", W, "{}")).j.error.includes("/relay/nodes"), "旧地址会提示新地址");
+r = await call("GET", "/relay/nodes", R);
+check(r.s === 200 && r.j.rows.length === 2 && r.j.updated > 0, "只读密钥能读节点");
+check((await call("GET", "/inbox", R)).s === 401 && (await call("POST", "/context", R, "x")).s === 401, "只读密钥碰不到课表");
+check((await put({ rows: ten }, R)).s === 401, "只读密钥不能投");
+r = await call("GET", "/relay/nodes?format=csv", R);
+check(r.t.split("\n")[0] === "no,ip,place,评分 1,评分 2" && r.t.split("\n")[1] === "3,203.0.113.3 2001:db8::1,日本 东京,82.5,", "CSV 格式");
+{ const o = await fetch(base + "/relay/nodes", { method: "OPTIONS", headers: { Origin: "https://a.example", "Access-Control-Request-Headers": "authorization" } }); check(o.ok && o.headers.get("access-control-allow-headers").includes("Authorization"), "网页程序也能跨站读"); }
 r = await call("GET", "/relay/");
-check(r.s === 200 && r.t.includes("已设置") && !r.t.includes(W) && !r.t.includes(T), "说明页不泄露密钥");
+check(r.s === 200 && r.t.includes("已设置") && !r.t.includes(W) && !r.t.includes(T) && !r.t.includes(R), "说明页不泄露密钥");
 console.log(bad ? `失败 ${bad} 项` : "全部通过"); process.exit(bad ? 1 : 0);

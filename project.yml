@@ -25,6 +25,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: 课表
+        CFBundleName: 课表
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: zh-Hans

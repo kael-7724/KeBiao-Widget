@@ -2,14 +2,16 @@
 //
 // 密钥：
 //   RELAY_WRITE_TOKEN   给 Muse，只能投（至少 24 位；没设就拒绝）
-//   ACCESS_TOKEN        课表 App 的口令（和 AI 收件箱同一个），用来取
+//   RELAY_READ_TOKEN    给别的程序，只能读节点（至少 24 位，和上面那把不能一样）；不需要就不用设
+//   ACCESS_TOKEN        课表 App 的口令（和 AI 收件箱同一个），也能取
 // 请求头：Authorization: Bearer <密钥>
 //
 //   POST /relay/nodes   Muse 投递，整份替换上一次的
 //     {"labels":["评分 1","评分 2"],                              ← 两个评分的名称，可省略
 //      "rows":[{"no":1, "ip":"203.0.113.7", "place":"日本 东京", "a":82, "b":35}, …]}
 //     ip 可以是一个字符串，也可以是数组；a、b 没有值时写 null
-//   GET  /relay/nodes   App 来取：上面这些 + updated（毫秒时间戳）
+//   GET  /relay/nodes   来取：{ok, updated（毫秒时间戳）, labels, units, rows:[{no, ips:[…], place, a, b}]}
+//                       加 ?format=csv 就返回 CSV 表格
 //   GET  /relay/        说明页
 
 import { DurableObject } from "cloudflare:workers";
@@ -57,13 +59,16 @@ async function route(req, env, url) {
   const store = env.RELAY.get(env.RELAY.idFromName("main"));
 
   if (req.method === "GET") {
-    await authorize(req, env.ACCESS_TOKEN, "ACCESS_TOKEN", 1);
+    const read = readToken(env);
+    try { await authorize(req, [env.ACCESS_TOKEN, read.value], "还没有设置 RELAY_READ_TOKEN"); }
+    catch (e) { throw e.status === 401 && !read.value ? new Refuse(401, "密钥不对（RELAY_READ_TOKEN 还没设置好，打开 /relay/ 看原因）") : e; }
     const board = await store.get();
     if (!board) throw new Refuse(404, "Muse 还没有投过数据");
+    if (url.searchParams.get("format") === "csv") return new Response(csv(board), { headers: { ...HEADERS, "Content-Type": "text/csv; charset=utf-8" } });
     return json({ ok: true, ...board });
   }
 
-  await authorize(req, writeToken(env).value, "RELAY_WRITE_TOKEN", 24);
+  await authorize(req, [writeToken(env).value], "还没有设置 RELAY_WRITE_TOKEN（至少 24 位）");
   let body;
   try { body = JSON.parse(await readBody(req)); } catch (e) { if (e instanceof Refuse) throw e; throw new Refuse(400, "请求内容不是合法的 JSON"); }
   const board = clean(body);
@@ -90,6 +95,11 @@ function clean(b) {
   const pair = (v, max) => [0, 1].map(i => Array.isArray(v) && typeof v[i] === "string" ? v[i].trim().slice(0, max) : "");
   return { updated: Date.now(), labels: pair(b.labels, 8).map((x, i) => x || `评分 ${i + 1}`), units: pair(b.units, 5), rows };
 }
+/** 一行一组；多个 IP 用空格隔开 */
+function csv(b) {
+  const cell = v => { const s = v === null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return [["no", "ip", "place", ...b.labels], ...b.rows.map(r => [r.no, r.ips.join(" "), r.place, r.a, r.b])].map(r => r.map(cell).join(",")).join("\n") + "\n";
+}
 function str(v, max, label) {
   const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
   if (!s || s.length > max || /[\u0000-\u001f]/.test(s)) throw new Refuse(400, `${label}要写 1 到 ${max} 个字`);
@@ -102,26 +112,39 @@ function num(v, label) {
   return n;
 }
 
-/** 找 Muse 的密钥。名字大小写不同、前后多了空格也认；找不到时说出最可能的原因（绝不显示值，也不显示像密钥的名字） */
-function writeToken(env) {
+const KNOWN = ["RELAY_WRITE_TOKEN", "RELAY_READ_TOKEN"];
+const norm = k => k.trim().toUpperCase().replace(/-/g, "_");
+
+/** 按名字找密钥。大小写不同、前后多了空格也认；找不到时说出最可能的原因（绝不显示值，也不显示像密钥的名字） */
+function findToken(env, name) {
   const vars = Object.keys(env).filter(k => typeof env[k] === "string");
-  const key = vars.find(k => k.trim().toUpperCase().replace(/-/g, "_") === "RELAY_WRITE_TOKEN");
+  const key = vars.find(k => norm(k) === name);
   if (key) {
     const value = env[key].trim();
     return value.length >= 24 ? { value, why: "" } : { value: "", why: value ? `找到了，但只有 ${value.length} 位，至少要 24 位` : "名字有了，但值是空的" };
   }
   if (vars.some(k => /^[0-9a-f]{64}$/i.test(k.trim()))) return { value: "", why: "密钥填到「名字」那一栏了，请删掉，重新生成一把" };
-  const near = vars.find(k => /^[a-z_ -]{1,40}$/i.test(k) && /relay|write/i.test(k));
-  if (near) return { value: "", why: `找到一个名字相近的「${near}」，请改成 RELAY_WRITE_TOKEN` };
-  return { value: "", why: "这个 Worker 里没有叫这个名字的变量。请检查是不是加在 kebiao-inbox 里、是不是加到了 Build（构建）里的变量、最后有没有点 Deploy" };
+  const word = name === "RELAY_READ_TOKEN" ? /read/i : /relay|write/i;
+  const near = vars.find(k => !KNOWN.includes(norm(k)) && /^[a-z_ -]{1,40}$/i.test(k) && word.test(k));
+  if (near) return { value: "", why: `找到一个名字相近的「${near}」，请改成 ${name}` };
+  return { value: "", missing: true, why: "这个 Worker 里没有叫这个名字的变量。请检查是不是加在 kebiao-inbox 里、是不是加到了 Build（构建）里的变量、最后有没有点 Deploy" };
+}
+const writeToken = env => findToken(env, "RELAY_WRITE_TOKEN");
+/** 只能读节点的密钥，给别的程序用。不能和投递的那把一样，否则等于能投也能读 */
+function readToken(env) {
+  const r = findToken(env, "RELAY_READ_TOKEN");
+  return r.value && r.value === writeToken(env).value ? { value: "", why: "和 RELAY_WRITE_TOKEN 是同一把，请另外生成一把" } : r;
 }
 
-async function authorize(req, expected, label, min) {
-  if (!expected || expected.trim().length < min) throw new Refuse(503, `还没有设置 ${label}` + (min > 1 ? `（至少 ${min} 位）` : ""));
-  const given = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  // 先算摘要再做定时安全比较，避免从响应时间猜出密钥
-  const [a, b] = await Promise.all([given, expected.trim()].map(s => crypto.subtle.digest("SHA-256", enc.encode(s))));
-  if (!crypto.subtle.timingSafeEqual(a, b)) throw new Refuse(401, "密钥不对");
+const digest = s => crypto.subtle.digest("SHA-256", enc.encode(s));
+/** expected 里任何一把对上就行。先算摘要再做定时安全比较，避免从响应时间猜出密钥 */
+async function authorize(req, expected, unset) {
+  const list = expected.filter(Boolean).map(s => s.trim()).filter(Boolean);
+  if (!list.length) throw new Refuse(503, unset);
+  const given = await digest((req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim());
+  let ok = false;
+  for (const s of list) if (crypto.subtle.timingSafeEqual(given, await digest(s))) ok = true;
+  if (!ok) throw new Refuse(401, "密钥不对");
 }
 
 /** 边读边数，超过上限就停 */
@@ -137,7 +160,8 @@ async function readBody(req) {
   return new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
 }
 
-const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+  "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 function json(o, status = 200) {
   return new Response(JSON.stringify(o), { status, headers: { ...HEADERS, "Content-Type": "application/json; charset=utf-8" } });
 }
@@ -145,7 +169,7 @@ function json(o, status = 200) {
 // ---------- 说明页：看配置好了没有、生成密钥、复制给 Muse 的话 ----------
 
 function page(env) {
-  const { value, why } = writeToken(env);
+  const { value, why } = writeToken(env), read = readToken(env);
   const row = (label, use, good) => `<li><b>${good ? "✓" : "○"}</b><span><code>${label}</code><br>${use}</span><em>${good ? "已设置" : "未设置"}</em></li>`;
   const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Muse 投递站</title><style>
@@ -158,10 +182,12 @@ input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12
 button{font:600 15px/1 inherit;font-family:inherit;padding:13px 18px;border-radius:99px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;margin:8px 8px 0 0}button.b{background:transparent;color:var(--ink)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}</style><main>
 <h1>Muse 投递站</h1><p>Muse 每小时把节点数据投进来，课表 App 和小组件显示最新的一份。</p>
-<h2>密钥</h2><ul>${row("RELAY_WRITE_TOKEN", "给 Muse，只能投，看不到你的课表", Boolean(value))}</ul>${why ? `<p><b>原因：</b>${why}。</p>` : ""}
-<p>没设置的话：生成一把，填进 Cloudflare 后台。密钥只在你的浏览器里生成，不会发到任何地方。App 用它自己的口令来取，不需要另外的密钥。</p>
+<h2>密钥</h2><ul>${row("RELAY_WRITE_TOKEN", "给 Muse，只能投，看不到你的课表", Boolean(value))}${row("RELAY_READ_TOKEN", "给别的程序，只能读节点，看不到你的课表。不需要就不用设", Boolean(read.value))}</ul>
+${why ? `<p><b>RELAY_WRITE_TOKEN：</b>${why}。</p>` : ""}${read.why && !read.missing ? `<p><b>RELAY_READ_TOKEN：</b>${read.why}。</p>` : ""}
+<p>没设置的话：生成一把，填进 Cloudflare 后台。两把要不一样。密钥只在你的浏览器里生成，不会发到任何地方。课表 App 用它自己的口令来取，不需要另外的密钥。</p>
 <button id="gen">生成一把密钥</button><pre id="key" hidden></pre>
 <h2>发给 Muse 的话</h2><pre id="msg"></pre><button class="b" id="copy">复制</button>
+<h2>给别的程序读</h2><pre id="rd"></pre><button class="b" id="copy2">复制</button>
 </main>
 <script>
 const $=i=>document.getElementById(i),O=location.origin;
@@ -184,6 +210,17 @@ a 或 b 没有值时写 null。只发真实查到的数据，不要编。
 返回 "ok":true 才算成功。返回 400 时按 error 里的说明改好再发；其他错误隔一分钟重试，最多 3 次。
 建好后先投一次，把返回结果给我看。\`;
 $("copy").onclick=()=>copy($("msg").textContent,$("copy"));
+$("rd").textContent=\`读取最新的节点数据：
+GET \${O}/relay/nodes
+请求头：Authorization: Bearer <RELAY_READ_TOKEN>
+
+返回 JSON：
+{"ok":true,"updated":1798166400000,"labels":["评分 1","评分 2"],
+ "rows":[{"no":"1","ips":["203.0.113.7"],"place":"日本 东京","a":92,"b":85}]}
+updated 是 Muse 投递的时间（毫秒时间戳），a 和 b 没有值时是 null。
+网址后面加 ?format=csv 就返回表格。还没有数据时返回 404，密钥不对返回 401。
+数据大约每小时更新一次，不用取得太频繁。\`;
+$("copy2").onclick=()=>copy($("rd").textContent,$("copy2"));
 </script></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
