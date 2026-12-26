@@ -45,10 +45,10 @@ struct Render {
         save(NodeBoardView(board: nodes, style: .compact, now: now).padding(16), 338, 158, "nodes-medium-light", .light)
         save(NodeBoardView(board: nodes, now: now.addingTimeInterval(3 * 3600)).padding(16), 364, 600, "nodes-xl-stale")
         let feed = FeedBox.sample(now: now)
-        save(FeedBoardView(box: feed, read: ["s2"], now: now).padding(16), 364, 382, "feed-large")
-        save(FeedBoardView(box: feed, read: ["s2"], now: now).padding(16), 364, 382, "feed-large-light", .light)
-        save(FeedBoardView(box: feed, read: ["s0"], now: now, compact: true).padding(16), 364, 170, "feed-medium")
-        save(FeedBoardView(box: feed, now: now, compact: true).padding(16), 338, 158, "feed-medium-light", .light)
+        save(FeedBoardView(box: feed, read: ["s2"], now: now, links: false).padding(16), 364, 382, "feed-large")
+        save(FeedBoardView(box: feed, read: ["s2"], now: now, links: false).padding(16), 364, 382, "feed-large-light", .light)
+        save(FeedBoardView(box: feed, read: ["s0"], now: now, compact: true, links: false).padding(16), 364, 170, "feed-medium")
+        save(FeedBoardView(box: feed, now: now, compact: true, links: false).padding(16), 338, 158, "feed-medium-light", .light)
         var c = t; c.colorful = true
         save(WeekGridView(timetable: c, date: now, periodRange: 1...11, now: now), 364, 600, "xl-colorful")
     }

@@ -9,7 +9,7 @@ import WidgetKit
     @Published var box: FeedBox?
     @Published var read: Set<String>
     @Published var problem: String?
-    /// 正在看的那一条
+    /// 跳不到别的 App 时，在课表里打开网页
     @Published var opening: FeedItem?
     private var wanted: String?
 
@@ -41,7 +41,13 @@ import WidgetKit
 
     func open(_ i: FeedItem) {
         mark([i.id])
-        if i.link != nil { opening = i }
+        guard let u = i.link else { return }
+        Task {
+            // 先按网址直接跳到装好的 App（X、Threads、Linux.do、GitHub 都认自己的网址）
+            if await UIApplication.shared.open(u, options: [.universalLinksOnly: true]) { return }
+            for s in i.appLinks { if await UIApplication.shared.open(s) { return } }
+            opening = i // 没装那个 App，或者是普通网站：在课表里打开网页
+        }
     }
     /// 从小组件点进来
     func open(id: String) {
@@ -95,7 +101,7 @@ struct FollowView: View {
             .background(AppBackground())
             .navigationTitle("关注")
             .toolbar {
-                if pane != "nodes" && InboxClient.enabled {
+                if pane != "nodes" && (InboxClient.enabled || TimetableModel.demo) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { topics = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("关注的主题")
                     }
@@ -233,6 +239,7 @@ private struct FeedCard: View {
             .glassCard(cornerRadius: 20, interactive: true)
         }
         .buttonStyle(.plain)
+        .accessibilityHint(item.site.map { "在 \($0) 里看原文" } ?? "看原文")
         .overlay(alignment: .topTrailing) {
             Menu {
                 if let u = item.link {

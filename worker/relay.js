@@ -177,6 +177,11 @@ function link(s, at) {
   let u = null;
   try { u = new URL(s); } catch {}
   if (!u || !["http:", "https:"].includes(u.protocol) || u.username || u.password) throw new Refuse(400, `${at}的 url 要是 http 或 https 开头的完整网址`);
+  const host = u.hostname.replace(/^(www|mobile|m)\./, "");
+  if (["t.co", "bit.ly"].includes(host)) throw new Refuse(400, `${at}的 url 是短链接，App 跳不到原文，请换成帖子本身的网址`);
+  // 换成 App 认得的写法，去掉分享时带的参数，同一条帖子也就不会重复
+  if (host === "x.com" || host === "twitter.com") { u.host = "x.com"; u.search = u.hash = ""; }
+  if (host === "threads.com" || host === "threads.net") { u.host = "www.threads.com"; u.search = u.hash = ""; }
   return u.href;
 }
 /** 同一篇文章的链接带不同的跟踪参数时，也算同一条 */
@@ -354,17 +359,23 @@ topics 是我关注的主题，每次都重新读，我会随时改。topics 是
 recent 是最近投过的，同一件事不要再投，除非有新进展。
 skip 是我点过「不感兴趣」的标题，类似的少投。
 
-第二步，按主题上网找最近 24 小时的新消息。优先找官方和原始来源，每条都要打开原文确认内容和链接是真的。
+第二步，按主题在 X、Threads、linux.do、GitHub 上找最近 24 小时的新内容。每条都要打开原文确认内容和链接是真的。
 每个主题最多 5 条，宁缺毋滥。没有值得看的就不投，不要凑数，不要编。
 
 第三步，投递：
 POST \${O}/relay/feed
 Content-Type: application/json
-{"items":[{"title":"标题","summary":"摘要","url":"https://原文链接","source":"来源网站","topic":"对应的主题","time":"2026-12-26T09:00:00+08:00"}]}
+{"items":[{"title":"标题","summary":"摘要","url":"https://x.com/用户名/status/123","source":"@用户名","topic":"对应的主题","time":"2026-12-26T09:00:00+08:00"}]}
 
 title 用简体中文写清楚发生了什么，不要标题党，最多 40 个字。
 summary 用简体中文两三句话说清重点和对我有什么影响，最多 150 个字。
-url 是原文链接。source 是网站或账号的名字。topic 从 topics 里原样抄一个。
+url 必须是那一条帖子或项目本身的网址，我点一下会直接跳到对应的 App，所以不要用短链接、搜索页或转载页：
+  X：https://x.com/用户名/status/数字
+  Threads：https://www.threads.com/@用户名/post/编号
+  linux.do：https://linux.do/t/topic/数字
+  GitHub：https://github.com/用户/仓库（或具体的 issue、release、discussion）
+source 是作者：X 和 Threads 写 @用户名，linux.do 写发帖人，GitHub 写 用户/仓库。不用写平台名。
+topic 从 topics 里原样抄一个。
 time 是原文的发布时间，不知道就写 null。一次最多 50 条，重要的放前面。
 
 返回 "ok":true 才算成功。返回 400 时按 error 里的说明改好再发；其他错误隔一分钟重试，最多 3 次。

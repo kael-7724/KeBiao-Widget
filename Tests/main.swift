@@ -143,6 +143,11 @@ check(fb.items.count == 4 && fb.days(at: fnow).map(\.title) == ["今天", "昨�
 check(fb.days(at: fnow, topic: "芯片").flatMap(\.items).map(\.id) == ["b"] && fb.usedTopics == ["芯片", "考研", "别的"], "按主题筛选，主题按关注的顺序排")
 check(fb.items.map { $0.meta(at: fnow) } == ["来源 · 09:05", "08:00", "来源 · 昨天 07:30", "12月19日"], "来源和时间的写法")
 check(fb.items.map { $0.link != nil } == [true, false, false, false], "只打开 http 和 https 网址")
+func link(_ u: String, _ src: String = "") -> FeedItem { FeedItem(id: "z", created: Double(ms(fnow)), title: "t", summary: "", url: u, source: src, topic: "", time: nil) }
+check(["https://x.com/a/status/12", "https://www.threads.com/@a/post/b", "https://linux.do/t/topic/9", "https://github.com/a/b", "https://notx.com/a", "https://x.com.example.com/a"].map { link($0).site } == ["X", "Threads", "Linux.do", "GitHub", nil, nil], "认得出来自哪个 App")
+check(link("https://x.com/a/status/12", "@a").meta(at: fnow) == "X · @a · 20:00" && link("https://github.com/a/b", "GitHub").meta(at: fnow) == "GitHub · 20:00", "来源前面写上 App 名，不重复")
+check(link("https://x.com/a/status/12").appLinks.map(\.absoluteString) == ["twitter://status?id=12"] && link("https://x.com/a").appLinks.isEmpty && link("https://example.com/status/1").appLinks.isEmpty, "X 的备用跳转地址")
+check(["https://linux.do/t/topic/9/3", "https://linux.do/t/9", "https://linux.do/latest"].map { link($0).appLinks.map(\.absoluteString) } == [["fluxdo://topic/9/3"], ["fluxdo://topic/9"], []], "Linux.do 的备用跳转地址")
 check(Feed.unreadFirst(fb.items, read: ["a", "c"]).map(\.id) == ["b", "d", "a", "c"], "没看的排前面")
 check(Feed.parse(#"{"ok":false,"error":"密钥不对"}"#.data(using: .utf8)!) == nil, "消息：出错的返回不会当成数据")
 

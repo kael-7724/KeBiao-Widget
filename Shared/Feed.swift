@@ -19,6 +19,27 @@ struct FeedItem: Codable, Hashable, Identifiable {
         guard let u = URL(string: url), let s = u.scheme?.lowercased(), s == "http" || s == "https", u.host != nil else { return nil }
         return u
     }
+    /// 来自哪个 App：X、Threads、Linux.do、GitHub；别的网站是 nil
+    var site: String? {
+        guard let h = link?.host?.lowercased() else { return nil }
+        let host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+        return ["x.com": "X", "twitter.com": "X", "threads.com": "Threads", "threads.net": "Threads", "linux.do": "Linux.do", "github.com": "GitHub"][host]
+    }
+    /// 网址没能直接跳到官方 App 时，再试的备用地址
+    var appLinks: [URL] {
+        guard let u = link, let site else { return [] }
+        let p = u.pathComponents.filter { $0 != "/" }
+        switch site {
+        case "X":
+            guard let i = p.firstIndex(of: "status"), i + 1 < p.count, p[i + 1].allSatisfy(\.isNumber) else { return [] }
+            return [URL(string: "twitter://status?id=\(p[i + 1])")!]
+        case "Linux.do":
+            // /t/123、/t/标题/123，后面可以再跟楼层。官方 App 没装时试 FluxDO
+            guard p.first == "t", let i = p.firstIndex(where: { !$0.isEmpty && $0.allSatisfy(\.isNumber) }), i <= 2 else { return [] }
+            return [URL(string: "fluxdo://topic/" + p[i...].prefix(2).filter { $0.allSatisfy(\.isNumber) }.joined(separator: "/"))!]
+        default: return []
+        }
+    }
     var arrived: Date { Date(timeIntervalSince1970: created / 1000) }
 
     /// 「14:05」「昨天 9:30」「12月24日」
@@ -28,7 +49,7 @@ struct FeedItem: Codable, Hashable, Identifiable {
         f.dateFormat = cal.isDate(d, inSameDayAs: now) ? "HH:mm" : Feed.isYesterday(d, now) ? "昨天 HH:mm" : "M月d日"
         return f.string(from: d)
     }
-    func meta(at now: Date) -> String { [source, timeText(at: now)].filter { !$0.isEmpty }.joined(separator: " · ") }
+    func meta(at now: Date) -> String { [site ?? "", source.caseInsensitiveCompare(site ?? "") == .orderedSame ? "" : source, timeText(at: now)].filter { !$0.isEmpty }.joined(separator: " · ") }
 }
 
 struct FeedBox: Codable, Equatable {
@@ -57,18 +78,18 @@ struct FeedBox: Codable, Equatable {
 
     /// 示例，都是编的
     static func sample(now: Date = Date()) -> FeedBox {
-        let d: [(String, String, String, String, Double)] = [
-            ("某晶圆厂公布下一代制程的量产时间", "预计明年下半年开始试产，先用在手机芯片上。公司说良率已经接近目标，但没有给出具体数字。", "示例科技报", "芯片行业", 1),
-            ("研究生考试大纲发布，数学部分有两处调整", "新增一个考点，删去一个。题型和分值不变，已经在复习的内容基本不受影响。", "示例教育网", "考研", 2),
-            ("开源模拟电路仿真工具更新，支持在浏览器里运行", "", "示例论坛", "芯片行业", 3),
-            ("图书馆期末延长开放到晚上十一点", "从下周一开始，持续到考试周结束。自习座位仍然要提前预约。", "示例大学", "校园", 26),
-            ("一篇综述讲清楚低功耗设计的常用方法", "从电路、架构到系统三层分别举例，适合刚入门的人读。", "示例期刊", "芯片行业", 27),
-            ("英语阅读：城市为什么需要更多的树", "难度中等偏上，约八百词，话题常见于考试阅读。", "示例周刊", "考研", 28),
+        let d: [(String, String, String, String, Double, String)] = [
+            ("某晶圆厂公布下一代制程的量产时间", "预计明年下半年开始试产，先用在手机芯片上。公司说良率已经接近目标，但没有给出具体数字。", "@example", "芯片行业", 1, "https://x.com/example/status/1"),
+            ("有人整理了数学大纲的两处调整", "新增一个考点，删去一个。题型和分值不变，已经在复习的内容基本不受影响。", "示例用户", "考研", 2, "https://linux.do/t/topic/1"),
+            ("开源模拟电路仿真工具更新，支持在浏览器里运行", "", "example/spice", "芯片行业", 3, "https://github.com/example/spice"),
+            ("图书馆期末延长开放到晚上十一点", "从下周一开始，持续到考试周结束。自习座位仍然要提前预约。", "@example", "校园", 26, "https://www.threads.com/@example/post/1"),
+            ("一篇综述讲清楚低功耗设计的常用方法", "从电路、架构到系统三层分别举例，适合刚入门的人读。", "示例期刊", "芯片行业", 27, "https://example.com/4"),
+            ("英语阅读：城市为什么需要更多的树", "难度中等偏上，约八百词，话题常见于考试阅读。", "示例周刊", "考研", 28, "https://example.com/5"),
         ]
         return FeedBox(updated: now.addingTimeInterval(-3600).timeIntervalSince1970 * 1000, topics: ["芯片行业", "考研", "校园"],
                        items: d.enumerated().map { n, x in
             let t = now.addingTimeInterval(-3600 * x.4).timeIntervalSince1970 * 1000
-            return FeedItem(id: "s\(n)", created: t, title: x.0, summary: x.1, url: "https://example.com/\(n)", source: x.2, topic: x.3, time: t)
+            return FeedItem(id: "s\(n)", created: t, title: x.0, summary: x.1, url: x.5, source: x.2, topic: x.3, time: t)
         })
     }
 }
@@ -130,6 +151,8 @@ struct FeedBoardView: View {
     var now: Date = Date()
     /// 中号：标题只占一行
     var compact = false
+    /// 预览图渲染不了 Link，关掉就只画内容
+    var links = true
     var refresh: AnyView? = nil
 
     @Environment(\.colorScheme) private var scheme
@@ -145,12 +168,12 @@ struct FeedBoardView: View {
             }
             .padding(.bottom, 5)
             GeometryReader { geo in
-                let fit = max(Int(geo.size.height / (compact ? 36 : 60)), 1)
+                let fit = max(Int(geo.size.height / (compact ? 33 : 60)), 1)
                 let list = Array(Feed.unreadFirst(box.items, read: read).prefix(fit))
                 let h = min(geo.size.height / CGFloat(max(fit, 1)), compact ? 44 : 72)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(list) { i in
-                        Link(destination: URL(string: "kebiao://feed/\(i.id)")!) { row(i) }
+                        Group { if links { Link(destination: URL(string: "kebiao://feed/\(i.id)")!) { row(i) } } else { row(i) } }
                             .frame(maxWidth: .infinity, minHeight: h, maxHeight: h, alignment: .leading)
                             .overlay(alignment: .top) { Rectangle().fill(th.fg.opacity(0.09)).frame(height: 0.5) }
                     }
