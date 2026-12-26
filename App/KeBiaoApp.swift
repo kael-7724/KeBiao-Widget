@@ -114,37 +114,58 @@ extension Color {
     }
 }
 
-/// 四个页面 + 收件箱、调课码、撤销提示
+/// 五个页面 + 收件箱、调课码、撤销提示
 struct RootView: View {
     @EnvironmentObject var model: TimetableModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab = TimetableModel.demo ? (UserDefaults.standard.string(forKey: "tab") ?? "today") : "today"
+    @ObservedObject private var feed = FeedModel.shared
+    @State private var tab = "today"
+    /// 「关注」页显示消息还是节点
+    @State private var pane = UserDefaults.standard.string(forKey: "followPane") ?? "feed"
     @State private var pending: PendingOps?
     @State private var queue: [PendingOps] = []
 
     var body: some View {
         TabView(selection: $tab) {
-            TodayView(goto: { tab = $0 }).tabItem { Label("今天", systemImage: "sun.max") }.tag("today")
+            TodayView(goto: { go($0) }).tabItem { Label("今天", systemImage: "sun.max") }.tag("today")
             WeekView().tabItem { Label("课表", systemImage: "square.grid.3x3") }.tag("week")
             PlanView().tabItem { Label("日程", systemImage: "calendar") }.tag("plan")
+            FollowView(pane: $pane).tabItem { Label("关注", systemImage: "newspaper") }.tag("follow")
             StudyView().tabItem { Label("学业", systemImage: "graduationcap") }.tag("study")
-            NodesView().tabItem { Label("节点", systemImage: "network") }.tag("nodes")
         }
         .overlay(alignment: .bottom) { undoBar }
         .sheet(item: $pending, onDismiss: showNext) { OpsSheet(pending: $0).environmentObject(model) }
         .onOpenURL { url in
-            if ["today", "week", "plan", "study", "nodes"].contains(url.host ?? "") { tab = url.host! }
+            if go(url.host ?? "") {
+                let id = url.lastPathComponent // kebiao://feed/<id>：小组件点的那一条
+                if url.host == "feed", !id.isEmpty, id != "/" { feed.open(id: id) }
+            }
             else if let p = AdjustCode.parse(url.absoluteString) { offer(PendingOps(payload: p)) }
         }
+        .onAppear { if TimetableModel.demo { go(UserDefaults.standard.string(forKey: "tab") ?? "today") } }
+        .onChange(of: pane) { _, p in if !TimetableModel.demo { UserDefaults.standard.set(p, forKey: "followPane") } }
+        .fullScreenCover(item: $feed.opening) { i in if let u = i.link { SafariView(url: u).ignoresSafeArea() } }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshInbox(); checkJW(); Reminders.reschedule(model.timetable) }
+            if phase == .active { refreshInbox(); checkJW(); loadFeed(); Reminders.reschedule(model.timetable) }
             if phase != .active { model.flush(); shareFeed() }
             if phase == .background { InboxClient.scheduleRefresh() }
         }
-        .task { refreshInbox(); shareFeed(); checkJW() }
+        .task { refreshInbox(); shareFeed(); checkJW(); loadFeed() }
         .modifier(DemoSheet())
         .environment(\.offerOps, OfferOps { offer($0) })
     }
+
+    /// 切到某一页；节点和消息都在「关注」里。认不出来就返回 false
+    @discardableResult
+    private func go(_ name: String) -> Bool {
+        switch name {
+        case "today", "week", "plan", "study", "follow": tab = name
+        case "feed", "nodes": tab = "follow"; pane = name
+        default: return false
+        }
+        return true
+    }
+    private func loadFeed() { Task { await feed.load() } }
 
     @ViewBuilder private var undoBar: some View {
         if let u = model.undo {
@@ -177,7 +198,9 @@ struct RootView: View {
     /// 口令或地址变了，就告诉节点小组件
     private func shareFeed() {
         guard !TimetableModel.demo else { return }
-        if NodeFeed.share(url: InboxClient.baseURL, token: InboxClient.token) { WidgetCenter.shared.reloadTimelines(ofKind: "NodesWidget") }
+        if NodeFeed.share(url: InboxClient.baseURL, token: InboxClient.token) {
+            for k in ["NodesWidget", Feed.widgetKind] { WidgetCenter.shared.reloadTimelines(ofKind: k) }
+        }
     }
 
     private func refreshInbox() {

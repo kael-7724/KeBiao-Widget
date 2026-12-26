@@ -27,6 +27,7 @@ struct DemoSheet: ViewModifier {
         case "reminders": NavigationStack { ReminderSettings() }
         case "shortcut": NavigationStack { ShortcutGuide() }
         case "login": AutoLoginForm(host: "jw.example.edu.cn")
+        case "topics": TopicsView()
         case "editor": ItemEditor(draft: ItemDraft(day: Date()))
         default: NavigationStack { DayRulesView() }
         }

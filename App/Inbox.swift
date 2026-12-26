@@ -131,7 +131,7 @@ struct InboxSettingsSection: View {
             }
             if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
         } header: { Text("AI 收件箱") } footer: {
-            Text("用快捷指令把截图发到服务器，DeepSeek 识别出的日程会出现在这里等你确认。App 在后台会不定期检查并发通知（时间由系统决定）。「节点」页和小组件也用这个口令取数据。")
+            Text("用快捷指令把截图发到服务器，DeepSeek 识别出的日程会出现在这里等你确认。App 在后台会不定期检查并发通知（时间由系统决定）。「关注」页和它的小组件也用这个口令取数据。")
         }
     }
 }

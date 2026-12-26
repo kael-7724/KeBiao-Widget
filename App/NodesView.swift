@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 /// 节点：Muse 每小时投来的一份
-struct NodesView: View {
+struct NodesPane<Top: View>: View {
+    @ViewBuilder var top: Top
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("inboxToken") private var token = ""
     @State private var board: NodeBoard? = TimetableModel.demo ? .sample() : NodeFeed.cached
@@ -10,10 +11,11 @@ struct NodesView: View {
     @State private var copied: String?
 
     var body: some View {
-        NavigationStack {
+        Group {
             TimelineView(.everyMinute) { ctx in
                 ScrollView {
                     VStack(spacing: 10) {
+                        top
                         if let b = board {
                             header(b, ctx.date)
                             ForEach(b.rows) { row($0, b) }
@@ -24,9 +26,6 @@ struct NodesView: View {
                 }
                 .refreshable { await load() }
             }
-            .background(AppBackground())
-            .navigationTitle("节点")
-            .modifier(SettingsButton())
             // 停在这一页时每 5 分钟看一次有没有新的；切走就停
             .task(id: "\(token)-\(scenePhase == .active)") {
                 guard scenePhase == .active, !TimetableModel.demo else { return }

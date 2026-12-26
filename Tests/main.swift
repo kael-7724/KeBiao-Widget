@@ -129,6 +129,23 @@ check(NodeFeed.nextCheck(after: nd, now: nt.addingTimeInterval(60)) == nt.adding
       && NodeFeed.nextCheck(after: nd, now: nt.addingTimeInterval(9000)) == nt.addingTimeInterval(10800), "小组件在下一份到达后去取，迟到了每半小时看一次")
 check(NodeFeed.parse(#"{"ok":false,"error":"密钥不对"}"#.data(using: .utf8)!) == nil, "出错的返回不会当成数据")
 
+// --- 关注（格式和 worker/relay.js 返回的一致）
+let fnow = at("2026-12-26", 20)
+func ms(_ d: Date) -> Int { Int(d.timeIntervalSince1970 * 1000) }
+let fb = Feed.parse("""
+{"ok":true,"updated":\(ms(fnow)),"topics":["芯片","考研"],"items":[
+ {"id":"a","created":\(ms(at("2026-12-26", 18))),"title":"甲","summary":"","url":"https://example.com/a?x=1","source":"来源","topic":"考研","time":\(ms(at("2026-12-26", 9, 5)))},
+ {"id":"b","created":\(ms(at("2026-12-26", 8))),"title":"乙","summary":"摘要","url":"","source":"","topic":"芯片","time":null},
+ {"id":"c","created":\(ms(at("2026-12-25", 8))),"title":"丙","summary":"","url":"javascript:alert(1)","source":"来源","topic":"别的","time":\(ms(at("2026-12-25", 7, 30)))},
+ {"id":"d","created":\(ms(at("2026-12-20", 8))),"title":"丁","summary":"","url":"ftp://example.com","source":"","topic":"","time":\(ms(at("2026-12-19", 7)))}]}
+""".data(using: .utf8)!)!
+check(fb.items.count == 4 && fb.days(at: fnow).map(\.title) == ["今天", "昨天", "12月20日 周日"] && fb.days(at: fnow)[0].items.map(\.id) == ["a", "b"], "消息按收到的日期分组")
+check(fb.days(at: fnow, topic: "芯片").flatMap(\.items).map(\.id) == ["b"] && fb.usedTopics == ["芯片", "考研", "别的"], "按主题筛选，主题按关注的顺序排")
+check(fb.items.map { $0.meta(at: fnow) } == ["来源 · 09:05", "08:00", "来源 · 昨天 07:30", "12月19日"], "来源和时间的写法")
+check(fb.items.map { $0.link != nil } == [true, false, false, false], "只打开 http 和 https 网址")
+check(Feed.unreadFirst(fb.items, read: ["a", "c"]).map(\.id) == ["b", "d", "a", "c"], "没看的排前面")
+check(Feed.parse(#"{"ok":false,"error":"密钥不对"}"#.data(using: .utf8)!) == nil, "消息：出错的返回不会当成数据")
+
 // --- 半天检查：和手机里的比，找出更新
 let quiet = SyncMerge.merge(r, into: local, now: now).0
 check(SyncMerge.news(r, against: quiet, now: now).isEmpty, "没有变化时不通知")

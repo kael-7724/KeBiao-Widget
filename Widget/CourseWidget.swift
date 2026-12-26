@@ -117,7 +117,7 @@ struct WeekWidgetView: View {
 }
 
 /// iOS 27 起 iPhone 也有 4×6 的超大号竖版小组件（主屏和负一屏都能放）
-private var weekFamilies: [WidgetFamily] {
+var weekFamilies: [WidgetFamily] {
     var f: [WidgetFamily] = [.systemLarge, .systemExtraLarge]
     if #available(iOS 27.0, *) { f.append(.systemExtraLargePortrait) }
     return f
@@ -490,6 +490,7 @@ struct CourseWidgetBundle: WidgetBundle {
         WeekWidget()
         TodayWidget()
         ExamWidget()
+        FeedWidget()
         NodesWidget()
     }
 }

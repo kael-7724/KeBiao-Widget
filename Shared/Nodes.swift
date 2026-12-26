@@ -57,11 +57,11 @@ enum NodeFeed {
     private static func dirs() -> [URL] {
         TimetableStore.accessibleContainers.map(\.url) + [TimetableStore.localURL.deletingLastPathComponent()]
     }
-    private static func write<T: Encodable>(_ v: T, _ name: String) {
+    static func write<T: Encodable>(_ v: T, _ name: String) {
         guard let d = try? JSONEncoder().encode(v) else { return }
         for u in dirs() { try? d.write(to: u.appendingPathComponent(name), options: .atomic) }
     }
-    private static func read<T: Decodable>(_ type: T.Type, _ name: String) -> [T] {
+    static func read<T: Decodable>(_ type: T.Type, _ name: String) -> [T] {
         dirs().compactMap { try? Data(contentsOf: $0.appendingPathComponent(name)) }.compactMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
@@ -73,7 +73,7 @@ enum NodeFeed {
     static func share(url: String, token: String) -> Bool {
         let new = Config(url: url, token: token)
         guard config != (token.isEmpty ? nil : new) else { return false }
-        if token.isEmpty { for u in dirs() { for n in [configName, cacheName] { try? FileManager.default.removeItem(at: u.appendingPathComponent(n)) } } }
+        if token.isEmpty { for u in dirs() { for n in [configName, cacheName, Feed.cacheName, Feed.readName] { try? FileManager.default.removeItem(at: u.appendingPathComponent(n)) } } }
         else { write(new, configName) }
         return true
     }
@@ -85,15 +85,24 @@ enum NodeFeed {
 
     static func parse(_ data: Data) -> NodeBoard? { try? JSONDecoder().decode(NodeBoard.self, from: data) }
 
-    static func fetch() async throws -> NodeBoard {
+    /// 带口令访问服务器，出错时把服务器说的原因抛出来
+    static func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         guard let c = config else { throw Problem(text: "还没有填访问口令") }
-        guard let url = URL(string: c.url.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + "/relay/nodes") else { throw Problem(text: "服务器地址不对") }
+        guard let url = URL(string: c.url.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + path) else { throw Problem(text: "服务器地址不对") }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        r.httpMethod = method
+        r.httpBody = body
+        if body != nil { r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         r.setValue("Bearer " + c.token, forHTTPHeaderField: "Authorization")
         let (data, resp) = try await URLSession.shared.data(for: r)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200, let board = parse(data) else {
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
             throw Problem(text: (try? JSONDecoder().decode(Failure.self, from: data))?.error ?? "服务器没有返回数据")
         }
+        return data
+    }
+
+    static func fetch() async throws -> NodeBoard {
+        guard let board = parse(try await request("/relay/nodes")) else { throw Problem(text: "服务器返回的内容看不懂") }
         write(board, cacheName)
         return board
     }
@@ -233,9 +242,10 @@ struct NodeBoardView: View {
 
 struct NodeEmptyView: View {
     let text: String
+    var icon = "network"
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: "network").font(.title2)
+            Image(systemName: icon).font(.title2)
             Text(text).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center)
         }
         .foregroundStyle(.secondary)

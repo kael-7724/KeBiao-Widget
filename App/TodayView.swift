@@ -25,12 +25,17 @@ struct TodayView: View {
                         let tomorrow = cal.date(byAdding: .day, value: 1, to: now)!
                         SectionTitle("明天" + holidaySuffix(tomorrow))
                         dayList(tomorrow, now: now)
+                        FeedTodaySection(now: now) { goto("feed") }
                         notices
                     }
                     .padding()
                     .padding(.bottom, 40)
                 }
-                .refreshable { await model.checkJWNow() }
+                .refreshable {
+                    async let feed: Void = FeedModel.shared.load()
+                    await model.checkJWNow()
+                    await feed
+                }
             }
             .background(AppBackground())
             .navigationTitle("今天")

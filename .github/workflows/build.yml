@@ -36,6 +36,7 @@ jobs:
           ls Payload/KeBiao.app/PlugIns
           test -f Payload/KeBiao.app/SyncScript.js && test -f Payload/KeBiao.app/RoomScript.js && test -f Payload/KeBiao.app/LoginScript.js
           grep -q CheckJWIntent Payload/KeBiao.app/Metadata.appintents/extract.actionsdata
+          grep -q RefreshFeedIntent Payload/KeBiao.app/Metadata.appintents/extract.actionsdata
           grep -q RefreshNodesIntent Payload/KeBiao.app/Metadata.appintents/extract.actionsdata
           for p in Payload/KeBiao.app Payload/KeBiao.app/PlugIns/CourseWidget.appex; do
             test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $p/Info.plist)" = "$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)"
@@ -56,13 +57,13 @@ jobs:
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1); sudo xcode-select -s "$XC"
           TZ=Asia/Shanghai xcrun swiftc -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift Shared/WeekGridView.swift \
-            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift App/JWClient.swift App/JWLogin.swift Tests/main.swift -o logic-tests
+            Shared/Importer.swift Shared/Adjust.swift Shared/SyncData.swift Shared/ICS.swift Shared/Nodes.swift Shared/Feed.swift App/JWClient.swift App/JWLogin.swift Tests/main.swift -o logic-tests
           TZ=Asia/Shanghai ./logic-tests
       - name: Render widget previews
         run: |
           xcrun swiftc -parse-as-library -target arm64-apple-macos26.0 \
             Shared/Models.swift Shared/DefaultSchedule.swift Shared/Store.swift Shared/Glass.swift \
-            Shared/WeekGridView.swift Shared/AgendaWidgetView.swift Shared/Nodes.swift Preview/render.swift -o render
+            Shared/WeekGridView.swift Shared/AgendaWidgetView.swift Shared/Nodes.swift Shared/Feed.swift Preview/render.swift -o render
           ./render
       - uses: actions/upload-artifact@v4
         with:
@@ -90,13 +91,13 @@ jobs:
           xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/KeBiao.app
           for look in dark light; do
             xcrun simctl ui "$DEV" appearance $look
-            for tab in today week plan study nodes; do
+            for tab in today week plan feed nodes study; do
               xcrun simctl terminate "$DEV" com.kael.kebiao || true
               xcrun simctl launch "$DEV" com.kael.kebiao -demo -tab $tab -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
               sleep 7
               xcrun simctl io "$DEV" screenshot "app-$tab-$look.png"
             done
-            for page in detail sync ops settings editor rules login reminders shortcut; do
+            for page in detail sync ops settings editor rules login reminders shortcut topics; do
               xcrun simctl terminate "$DEV" com.kael.kebiao || true
               xcrun simctl launch "$DEV" com.kael.kebiao -demo -page $page -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
               sleep 6

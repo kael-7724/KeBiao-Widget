@@ -32,7 +32,7 @@ struct NodesWidgetView: View {
     let entry: NodesEntry
     var body: some View {
         Group {
-            if let b = entry.board { NodeBoardView(board: b, style: family == .systemMedium ? .compact : .list, now: entry.date, refresh: AnyView(RefreshButton())) }
+            if let b = entry.board { NodeBoardView(board: b, style: family == .systemMedium ? .compact : .list, now: entry.date, refresh: AnyView(WidgetRefreshButton(intent: RefreshNodesIntent()))) }
             else { NodeEmptyView(text: entry.message) }
         }
         .containerBackground(for: .widget) { CardBackground() }
@@ -41,9 +41,10 @@ struct NodesWidgetView: View {
 }
 
 /// 点一下马上取最新的。图标小，但可点范围比图标大
-private struct RefreshButton: View {
+struct WidgetRefreshButton<I: AppIntent>: View {
+    let intent: I
     var body: some View {
-        Button(intent: RefreshNodesIntent()) {
+        Button(intent: intent) {
             Image(systemName: "arrow.clockwise").font(.system(size: 10.5, weight: .bold)).opacity(0.6)
                 .padding(10).contentShape(Rectangle())
         }

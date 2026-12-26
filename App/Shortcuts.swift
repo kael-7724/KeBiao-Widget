@@ -12,7 +12,9 @@ struct CheckJWIntent: AppIntent {
         let t = TimetableStore.load()
         guard JWCheck.base != nil, t.lastSync != nil else { return .result(value: "请先打开课表，从教务同步一次") }
         await JWCheck.run(t, notify: true)
-        _ = await NodeFeed.refresh() // 顺便刷新节点小组件
+        // 顺便刷新节点和关注小组件
+        _ = await NodeFeed.refresh()
+        _ = await Feed.refresh()
         return .result(value: JWCheck.status)
     }
 }
@@ -21,6 +23,7 @@ struct KeBiaoShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CheckJWIntent(), phrases: ["用\(.applicationName)检查教务更新"], shortTitle: "检查教务更新", systemImageName: "graduationcap")
         AppShortcut(intent: RefreshNodesIntent(), phrases: ["用\(.applicationName)刷新节点"], shortTitle: "刷新节点", systemImageName: "arrow.clockwise")
+        AppShortcut(intent: RefreshFeedIntent(), phrases: ["用\(.applicationName)刷新关注"], shortTitle: "刷新关注", systemImageName: "newspaper")
     }
 }
 
